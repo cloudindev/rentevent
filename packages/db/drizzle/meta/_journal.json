@@ -22,6 +22,13 @@
       "when": 1795728450034,
       "tag": "0002_quote_cover",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797195897468,
+      "tag": "0003_item_discount_quote_components",
+      "breakpoints": true
     }
   ]
 }

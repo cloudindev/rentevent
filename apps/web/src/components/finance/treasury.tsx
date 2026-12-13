@@ -204,12 +204,12 @@ export function MovementRowActions({
           </DialogHeader>
           <Tabs defaultValue="match">
             <TabsList>
-              <TabsTrigger value="match">{income ? "Con un cobro de factura" : "Con una compra"}</TabsTrigger>
+              <TabsTrigger value="match">{income ? "Con un cobro de factura" : "Con un gasto"}</TabsTrigger>
               <TabsTrigger value="cat">Solo categorizar</TabsTrigger>
             </TabsList>
             <TabsContent value="match" className="pt-3">
               {ranked.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">{income ? "No hay facturas pendientes de cobro." : "No hay compras pendientes de pago."}</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">{income ? "No hay facturas pendientes de cobro." : "No hay gastos pendientes de pago."}</p>
               ) : (
                 <ul className="max-h-80 divide-y overflow-y-auto rounded-xl border">
                   {ranked.slice(0, 30).map((c) => {

@@ -49,14 +49,14 @@ export function PurchaseDialog({ options, value, trigger }: { options: PurchaseO
       <span onClick={() => (setF(value ?? blank()), setOpen(true))}>
         {trigger ?? (
           <Button size="sm">
-            <Plus /> Nueva compra
+            <Plus /> Nuevo gasto
           </Button>
         )}
       </span>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent size="lg">
           <DialogHeader>
-            <DialogTitle>{f.id ? "Editar compra" : "Nueva compra o gasto"}</DialogTitle>
+            <DialogTitle>{f.id ? "Editar gasto" : "Nuevo gasto"}</DialogTitle>
             <DialogDescription>Imputa el coste a un proyecto para verlo en su rentabilidad.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -156,7 +156,7 @@ export function PurchaseDialog({ options, value, trigger }: { options: PurchaseO
                       number: f.number || null,
                       dueDate: f.dueDate || null,
                     }),
-                  { success: "Compra guardada", onOk: () => setOpen(false), onError: (r) => setErrors(r.fieldErrors ?? {}) },
+                  { success: "Gasto guardado", onOk: () => setOpen(false), onError: (r) => setErrors(r.fieldErrors ?? {}) },
                 )
               }
             >
@@ -185,13 +185,13 @@ export function PurchaseRowActions({ value, status, total, options }: { value: P
         options={options}
         value={value}
         trigger={
-          <Button variant="ghost" size="icon-sm" aria-label="Editar compra">
+          <Button variant="ghost" size="icon-sm" aria-label="Editar gasto">
             <Pencil />
           </Button>
         }
       />
       {status !== "pagada" && (
-        <Button variant="ghost" size="icon-sm" aria-label="Borrar compra" disabled={pending} onClick={() => confirm("¿Borrar esta compra?") && run(() => deletePurchaseAction({ id: value.id! }), { success: "Compra borrada" })}>
+        <Button variant="ghost" size="icon-sm" aria-label="Borrar gasto" disabled={pending} onClick={() => confirm("¿Borrar este gasto?") && run(() => deletePurchaseAction({ id: value.id! }), { success: "Compra borrada" })}>
           <Trash2 />
         </Button>
       )}

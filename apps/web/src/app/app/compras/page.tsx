@@ -13,7 +13,7 @@ import { tenantDb } from "@/server/context";
 import { todayMadrid } from "@/server/finance/calc";
 import { listPurchases, purchaseFormOptions } from "@/server/finance/queries";
 
-export const metadata: Metadata = { title: "Compras" };
+export const metadata: Metadata = { title: "Gastos" };
 
 type SP = { estado?: string; categoria?: string; q?: string; desde?: string; hasta?: string };
 
@@ -30,7 +30,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   const year = today.slice(0, 4);
   return (
     <>
-      <PageHeader icon={ShoppingCart} title="Compras" subtitle="Facturas de proveedor, gastos y subalquileres">
+      <PageHeader icon={ShoppingCart} title="Gastos" subtitle="Facturas de proveedor, gastos y subalquileres">
         <Button asChild variant="outline" size="sm">
           <a href={`/app/compras/export?desde=${sp.desde ?? `${year}-01-01`}&hasta=${sp.hasta ?? `${year}-12-31`}`}>
             <Download /> Libro de recibidas
@@ -57,7 +57,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
           ]}
         />
         {rows.length === 0 ? (
-          <EmptyState icon={ShoppingCart} title="Sin compras" description="Registra facturas de proveedor y gastos, e imputa su coste a cada proyecto." />
+          <EmptyState icon={ShoppingCart} title="Sin gastos" description="Registra facturas de proveedor y gastos, e imputa su coste a cada proyecto." />
         ) : (
           <Table>
             <THead>

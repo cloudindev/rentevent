@@ -43,7 +43,7 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "Dashboard", href: "/app/finanzas", icon: LayoutDashboard, permission: "finanzas" },
       { label: "Ventas", href: "/app/ventas", icon: Receipt, permission: "finanzas", keywords: "facturas" },
-      { label: "Compras", href: "/app/compras", icon: ShoppingCart, permission: "finanzas", keywords: "gastos proveedores" },
+      { label: "Gastos", href: "/app/compras", icon: ShoppingCart, permission: "finanzas", keywords: "compras gastos proveedores facturas recibidas" },
       { label: "Tesorería", href: "/app/tesoreria", icon: Landmark, permission: "finanzas", keywords: "bancos caja" },
     ],
   },

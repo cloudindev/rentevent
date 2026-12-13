@@ -1,0 +1,2 @@
+ALTER TABLE "items" ADD COLUMN "default_discount_pct" numeric(12, 2) DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "tenant_settings" ADD COLUMN "quote_show_components" boolean DEFAULT false NOT NULL;

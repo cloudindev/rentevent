@@ -67,6 +67,8 @@ export const tenantSettings = pgTable("tenant_settings", {
   quoteTerms: text("quote_terms").notNull().default(""),
   /** full-page image printed as the first page of quote PDFs (PNG/JPG, storage url) */
   quoteCoverUrl: text("quote_cover_url"),
+  /** print the parts list of each tent (trusses, poles, purlins…) in quote PDFs; off = client-facing description only */
+  quoteShowComponents: boolean("quote_show_components").notNull().default(false),
   capacity: jsonb("capacity").notNull().default({ coctelM2: 0.8, banqueteM2: 1.4, teatroM2: 0.9 }),
   fieldPermissions: jsonb("field_permissions").notNull().default({}),
   plan: text("plan").notNull().default("trial"),
@@ -295,6 +297,8 @@ export const items = pgTable(
     priceMode: text("price_mode").notNull().default("unidad"),
     costPrice: money("cost_price").notNull().default(0),
     replacementCost: money("replacement_cost").notNull().default(0),
+    /** % discount pre-filled on the order line when the item is added (e.g. 100 for items given free) */
+    defaultDiscountPct: money("default_discount_pct").notNull().default(0),
     stockTotal: qty("stock_total").notNull().default(0),
     stockRepair: qty("stock_repair").notNull().default(0),
     warehouseId: uuid("warehouse_id").references(() => warehouses.id, { onDelete: "set null" }),

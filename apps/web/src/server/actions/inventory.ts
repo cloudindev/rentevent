@@ -27,6 +27,8 @@ const itemInput = z.object({
   priceMode: z.enum(["unidad", "dia", "periodo", "m2", "ml", "incluido", "hora", "km"]),
   costPrice: z.coerce.number().min(0),
   replacementCost: z.coerce.number().min(0).default(0),
+  // optional: forms that do not show it must not reset it
+  defaultDiscountPct: z.coerce.number().min(0, "Entre 0 y 100").max(100, "Entre 0 y 100").optional(),
   stockTotal: z.coerce.number().min(0),
   location: z.string().trim().max(40).nullable(),
   description: z.string().trim().max(1000).nullable(),

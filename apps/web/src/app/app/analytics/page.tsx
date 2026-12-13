@@ -120,7 +120,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <CardHeader>
               <div>
                 <CardTitle>Rentabilidad por proyecto</CardTitle>
-                <CardDescription>Ingreso facturado (o presupuestado si aún no hay factura) frente al coste estimado de material, subalquiler, compras y personal fichado.</CardDescription>
+                <CardDescription>Ingreso facturado (o presupuestado si aún no hay factura) frente al coste estimado de material, subalquiler, gastos y personal fichado.</CardDescription>
               </div>
               <Export table="margen" q={q} />
             </CardHeader>

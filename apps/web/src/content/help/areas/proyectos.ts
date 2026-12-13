@@ -8,14 +8,14 @@ export const area: HelpArea = {
     "Un proyecto representa un evento completo: reúne todos los pedidos que se sirven para él, las fases de trabajo (carga, transporte, montaje, evento, desmontaje y retorno), los turnos de personal, las tareas, los archivos y las notas.",
     "Normalmente no hace falta crear proyectos a mano: al crear un pedido sin elegir proyecto, Rentevent crea uno con el mismo nombre y genera sus fases a partir de las fechas del pedido. Crea el proyecto primero cuando el evento vaya a tener varios pedidos o cuando quieras planificarlo antes de presupuestar.",
     "El estado del proyecto no se cambia a mano: se calcula con el estado más avanzado de sus pedidos (por ejemplo, si un pedido está Confirmado, el proyecto está Confirmado). Sus fechas de inicio y fin también se ajustan a la primera carga y al último retorno de sus pedidos.",
-    "Las fases del proyecto alimentan el Inicio, la Agenda y la generación de turnos en Personal. La rentabilidad compara lo presupuestado o facturado con los costes de personal, transporte, subalquileres y compras imputadas.",
+    "Las fases del proyecto alimentan el Inicio, la Agenda y la generación de turnos en Personal. La rentabilidad compara lo presupuestado o facturado con los costes de personal, transporte, subalquileres y gastos imputados.",
   ],
   concepts: [
     { term: "Fase", definition: "Tramo de trabajo del proyecto con inicio y fin: Carga, Transporte, Montaje, Evento, Desmontaje o Retorno." },
     { term: "Cronograma", definition: "Representación en barras de todas las fases del proyecto en el tiempo." },
     { term: "Estado del proyecto", definition: "Consulta, Opción, Confirmado, En curso, Devuelto o Cancelado. Se toma del pedido más avanzado; un pedido en Borrador cuenta como Consulta." },
     { term: "Pedidos activos", definition: "Pedidos del proyecto que no están cancelados." },
-    { term: "Rentabilidad", definition: "Ingresos sin IVA menos costes de personal, líneas, subalquileres y compras imputadas al proyecto." },
+    { term: "Rentabilidad", definition: "Ingresos sin IVA menos costes de personal, líneas, subalquileres y gastos imputados al proyecto." },
     { term: "Duplicar (recurrente)", definition: "Copia del proyecto desplazada a otra fecha, pensada para eventos que se repiten cada año." },
   ],
   articles: [
@@ -143,7 +143,7 @@ export const area: HelpArea = {
       steps: [
         { title: "Localiza la tarjeta", text: "En la columna derecha de la ficha verás **Rentabilidad**, solo si tu rol puede ver márgenes." },
         { title: "Ingresos", text: "La primera línea es **Presupuestado (sin IVA)**, la base imponible del último presupuesto de cada pedido, o, cuando lo facturado ya lo supera, **Facturado (sin IVA)**." },
-        { title: "Costes", text: "Se restan **Personal**, **Transporte y costes de línea**, **Subalquileres** (sin los cancelados) y **Compras imputadas**. El personal aparece como \"(fichado)\" si hay horas fichadas o como \"(previsto)\" si se calcula con los turnos planificados." },
+        { title: "Costes", text: "Se restan **Personal**, **Transporte y costes de línea**, **Subalquileres** (sin los cancelados) y **Gastos imputados**. El personal aparece como \"(fichado)\" si hay horas fichadas o como \"(previsto)\" si se calcula con los turnos planificados." },
         { title: "Margen", text: "Al final verás el **Margen** en euros y porcentaje, en verde o en rojo si es negativo." },
       ],
       notes: ["Los pedidos cancelados no cuentan en los ingresos. Las facturas en borrador o anuladas tampoco."],

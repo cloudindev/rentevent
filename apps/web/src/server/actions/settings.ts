@@ -105,6 +105,14 @@ export const saveQuoteTerms = tenantAction(
   },
 );
 
+/** Whether quote PDFs list each tent's parts (trusses, poles, purlins…) or only its description. */
+export const saveQuoteShowComponents = tenantAction(z.object({ show: z.boolean() }), "configuracion", async ({ show }, tx, ctx) => {
+  await tx.update(tenantSettings).set({ quoteShowComponents: show });
+  await audit(tx, ctx, "tenant", ctx.tenantId, "editar", { componentesEnPresupuesto: show });
+  revalidatePath("/app/configuracion/plantillas");
+  return { ok: true };
+});
+
 // ── API keys & webhooks
 export const createApiKey = tenantAction(z.object({ name: z.string().trim().min(2).max(60) }), "configuracion", async ({ name }, tx, ctx) => {
   await assertApiIncluded(tx);

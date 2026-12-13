@@ -3,11 +3,11 @@ import type { HelpArea } from "../types";
 export const area: HelpArea = {
   slug: "finanzas",
   title: "Finanzas",
-  summary: "Factura tus pedidos, registra cobros y compras, concilia el banco y controla la caja y el margen por proyecto.",
+  summary: "Factura tus pedidos, registra cobros y gastos, concilia el banco y controla la caja y el margen por proyecto.",
   overview: [
-    "El grupo Finanzas de la barra lateral reúne cuatro secciones: Dashboard (la foto financiera del momento), Ventas (facturas, anticipos, rectificativas y cobros), Compras (facturas de proveedor, gastos y tickets) y Tesorería (cuentas bancarias, movimientos, conciliación y previsión de caja).",
+    "El grupo Finanzas de la barra lateral reúne cuatro secciones: Dashboard (la foto financiera del momento), Ventas (facturas, anticipos, rectificativas y cobros), Gastos (facturas de proveedor, gastos y tickets) y Tesorería (cuentas bancarias, movimientos, conciliación y previsión de caja).",
     "Las facturas nacen normalmente de un pedido: se crean como borrador con las líneas facturables del pedido, las revisas y las emites. Al emitir, la factura recibe el siguiente número de su serie, la fecha de hoy y una huella encadenada preparada para Verifactu. A partir de ahí ya no se puede modificar: cualquier corrección se hace con una rectificativa.",
-    "Las compras que imputas a un proyecto, los subalquileres y las horas fichadas alimentan el margen por proyecto del Dashboard. Los cobros y pagos que registras pueden crear automáticamente su movimiento bancario conciliado en Tesorería, y al revés: desde un movimiento del extracto puedes asignar el cobro de una factura o el pago de una compra.",
+    "Los gastos que imputas a un proyecto, los subalquileres y las horas fichadas alimentan el margen por proyecto del Dashboard. Los cobros y pagos que registras pueden crear automáticamente su movimiento bancario conciliado en Tesorería, y al revés: desde un movimiento del extracto puedes asignar el cobro de una factura o el pago de una compra.",
     "Con los permisos estándar, todo el grupo Finanzas es exclusivo del Administrador.",
   ],
   concepts: [
@@ -20,7 +20,7 @@ export const area: HelpArea = {
     { term: "Rectificativa", definition: "Factura de la serie R que corrige o anula una factura emitida, con importes en negativo." },
     { term: "Serie", definition: "Numeración correlativa por año. Por defecto, F para facturas, A para anticipos y R para rectificativas; puedes crear series propias y elegirlas en el borrador." },
     { term: "Huella", definition: "Código del registro Verifactu de cada factura emitida, encadenado con la huella de la factura anterior." },
-    { term: "Conciliar", definition: "Vincular un movimiento bancario con el cobro de una factura, el pago de una compra o una categoría." },
+    { term: "Conciliar", definition: "Vincular un movimiento bancario con el cobro de una factura, el pago de un gasto o una categoría." },
     { term: "Previsto", definition: "Movimiento con fecha futura que solo cuenta para la previsión de caja." },
   ],
   articles: [
@@ -46,7 +46,7 @@ export const area: HelpArea = {
         },
         {
           title: "Analiza el margen por proyecto",
-          text: "La tabla **Margen por proyecto** compara el **Ingreso** con los costes de **Material y servicios**, **Subalquiler**, **Compras** y **Personal**, y calcula el **Margen** y el %.",
+          text: "La tabla **Margen por proyecto** compara el **Ingreso** con los costes de **Material y servicios**, **Subalquiler**, **Gastos** y **Personal**, y calcula el **Margen** y el %.",
           tip: "Si un proyecto aún no está facturado, el ingreso es el del presupuesto aceptado y aparece marcado como pres. Los márgenes por debajo del 20 % se destacan.",
         },
         {
@@ -343,21 +343,21 @@ export const area: HelpArea = {
     },
     {
       slug: "registrar-compra",
-      title: "Registrar una compra o un gasto",
+      title: "Registrar un gasto",
       summary: "Apunta facturas de proveedor, gastos y tickets e imputa su coste a un proyecto.",
       path: "/app/compras",
       roles: "Administrador",
       steps: [
         {
           title: "Abre el formulario",
-          text: "En **Compras** pulsa **Nueva compra**.",
+          text: "En **Gastos** pulsa **Nuevo gasto**.",
         },
         {
           title: "Elige tipo y proveedor",
           text: "En **Tipo** elige **Factura de proveedor**, **Gasto** o **Ticket**, y selecciona el **Proveedor** (o **Sin proveedor**).",
         },
         {
-          title: "Describe la compra",
+          title: "Describe el gasto",
           text: "Rellena **Concepto**, **Nº factura**, **Fecha**, **Vencimiento** y **Categoría**.",
         },
         {
@@ -374,19 +374,19 @@ export const area: HelpArea = {
         },
       ],
       notes: [
-        "Usa el lápiz de cada fila para editar una compra. Solo se pueden borrar las compras pendientes, no las pagadas.",
-        "En una compra pagada con un movimiento bancario conciliado no se puede cambiar el importe: primero pulsa **Deshacer conciliación** en ese movimiento en Tesorería (la compra vuelve a pendiente), corrige la compra y vuelve a pagarla o conciliarla.",
+        "Usa el lápiz de cada fila para editar un gasto. Solo se pueden borrar los gastos pendientes, no los pagados.",
+        "En un gasto pagado con un movimiento bancario conciliado no se puede cambiar el importe: primero pulsa **Deshacer conciliación** en ese movimiento en Tesorería (el gasto vuelve a pendiente), corrige el gasto y vuelve a pagarlo o conciliarlo.",
       ],
     },
     {
       slug: "pagar-compra",
-      title: "Pagar una compra y exportar el libro de recibidas",
-      summary: "Marca compras como pagadas y descarga el libro registro de facturas recibidas.",
+      title: "Pagar un gasto y exportar el libro de recibidas",
+      summary: "Marca gastos como pagados y descarga el libro registro de facturas recibidas.",
       path: "/app/compras",
       roles: "Administrador",
       steps: [
         {
-          title: "Localiza la compra",
+          title: "Localiza el gasto",
           text: "Filtra por concepto, número o proveedor y por **Estado** (**Pendiente** o **Pagada**), **Categoría** o fechas.",
           tip: "Los indicadores muestran lo **Pendiente de pago**, lo **Vencido**, el **Coste de subalquiler** y la **Base en la vista**.",
         },
@@ -465,7 +465,7 @@ export const area: HelpArea = {
     {
       slug: "conciliar-movimientos",
       title: "Conciliar movimientos bancarios",
-      summary: "Vincula cada movimiento del banco con un cobro, una compra o una categoría.",
+      summary: "Vincula cada movimiento del banco con un cobro, un gasto o una categoría.",
       path: "/app/tesoreria",
       roles: "Administrador",
       steps: [
@@ -478,8 +478,8 @@ export const area: HelpArea = {
           text: "Pulsa **Conciliar** en el movimiento.",
         },
         {
-          title: "Asigna un cobro o una compra",
-          text: "En la pestaña **Con un cobro de factura** (entradas) o **Con una compra** (salidas) verás los candidatos ordenados por coincidencia. Pulsa **Asignar** en el correcto.",
+          title: "Asigna un cobro o un gasto",
+          text: "En la pestaña **Con un cobro de factura** (entradas) o **Con un gasto** (salidas) verás los candidatos ordenados por coincidencia. Pulsa **Asignar** en el correcto.",
           tip: "Los candidatos con importe exacto aparecen primero y destacados. Al asignar una factura se registra el cobro por el importe del movimiento.",
         },
         {
@@ -488,7 +488,7 @@ export const area: HelpArea = {
         },
         {
           title: "Deshaz si te equivocas",
-          text: "En un movimiento conciliado con una compra o una categoría pulsa **Deshacer conciliación**. La compra vuelve a quedar pendiente.",
+          text: "En un movimiento conciliado con un gasto o una categoría pulsa **Deshacer conciliación**. El gasto vuelve a quedar pendiente.",
           tip: "Los movimientos vinculados a un cobro de factura no se desconcilian desde aquí: corrige el cobro con un cobro negativo desde la factura (en una factura cobrada, **Más acciones** > **Corregir cobro**).",
         },
       ],
@@ -503,7 +503,7 @@ export const area: HelpArea = {
       steps: [
         {
           title: "Revisa los indicadores",
-          text: "En **Tesorería** tienes **Saldo total**, **Cobros previstos** (facturas emitidas pendientes), **Pagos previstos** (compras pendientes) y **Saldo a 30 días**.",
+          text: "En **Tesorería** tienes **Saldo total**, **Cobros previstos** (facturas emitidas pendientes), **Pagos previstos** (gastos pendientes) y **Saldo a 30 días**.",
         },
         {
           title: "Lee el gráfico",

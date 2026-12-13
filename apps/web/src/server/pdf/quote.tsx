@@ -3,6 +3,7 @@ import "server-only";
 import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import { termsBlocks } from "@/lib/terms";
+import { quotePriceNote } from "@/lib/quote-text";
 import { contacts, eq, orders, projects, quotes, tenantSettings, venues, type Tx } from "@rentevent/db";
 import { compositionSchema, PRICE_MODE_LABELS, type Composition, type PriceMode, type QuoteTotals } from "@rentevent/core";
 import { getObject } from "@/lib/adapters/storage";
@@ -30,9 +31,11 @@ const s = StyleSheet.create({
 });
 
 type Snapshot = {
-  rows: { description: string; quantity: number; unitPrice: number; priceMode: string; discountPct: number; kind: string; taxRate: number }[];
+  /** tentHead: first row of a tent (base tent, or the jaima item), shown as a main line */
+  rows: { description: string; quantity: number; unitPrice: number; priceMode: string; discountPct: number; kind: string; taxRate: number; tentHead?: boolean }[];
   totals: QuoteTotals;
-  tents: { label: string; composition: Composition; bom?: { name: string; quantity: number; unit: string }[]; metrics?: { superficie: number; weightKg: number; montajeHoras: number } }[];
+  /** description: client-facing text ("CARPA 15 × 50 M ANCLADA…"), absent in quotes made before it existed */
+  tents: { label: string; description?: string | null; composition: Composition; bom?: { name: string; quantity: number; unit: string }[]; metrics?: { superficie: number; weightKg: number; montajeHoras: number } }[];
   terms: string;
   days: number;
   imageKey: string | null;
@@ -49,6 +52,8 @@ export type QuotePdfInput = {
   validUntil: string | null;
   snap: Snapshot;
   tenant: { name: string; legalName: string; taxId: string; address: string; phone: string; email: string; logo: string | null };
+  /** print each tent's parts list (company setting; off by default) */
+  showComponents: boolean;
   /** full-page cover image (data url), printed before everything else */
   cover: { src: string; fit: "width" | "height" } | null;
   client: { name: string; taxId: string | null; email: string | null } | null;
@@ -100,8 +105,8 @@ function QuoteDoc({ d }: { d: QuotePdfInput }) {
             <Text style={s.label}>Evento</Text>
             <Text style={{ fontFamily: "Helvetica-Bold" }}>{d.snap.title}</Text>
             {d.venue ? <Text style={s.muted}>{d.venue}</Text> : null}
-            <Text style={s.muted}>Evento: {dt(d.snap.eventStart)} – {dt(d.snap.eventEnd)}</Text>
-            <Text style={s.muted}>Montaje desde {dt(d.snap.periodStart)} · retirada hasta {dt(d.snap.periodEnd)}</Text>
+            {/* only the days the client uses the material: assembly and pick-up dates are internal */}
+            <Text style={s.muted}>Fechas del evento: {dt(d.snap.eventStart ?? d.snap.periodStart)} – {dt(d.snap.eventEnd ?? d.snap.periodEnd)}</Text>
           </View>
         </View>
 
@@ -122,7 +127,7 @@ function QuoteDoc({ d }: { d: QuotePdfInput }) {
           const gross = r.quantity * r.unitPrice;
           return (
             <View key={i} style={s.line} wrap={false}>
-              <Text style={[s.td, { flex: 5, fontFamily: r.kind === "carpa" ? "Helvetica-Bold" : "Helvetica", paddingLeft: r.kind === "suplemento" ? 10 : 0 }]}>{r.description}</Text>
+              <Text style={[s.td, { flex: 5, fontFamily: r.kind === "carpa" || r.tentHead ? "Helvetica-Bold" : "Helvetica", paddingLeft: r.kind === "suplemento" && !r.tentHead ? 10 : 0 }]}>{r.description}</Text>
               <Text style={[s.td, { flex: 1.2, textAlign: "right" }]}>
                 {num(r.quantity)} {r.priceMode === "m2" ? "m²" : r.priceMode === "ml" ? "m" : r.priceMode === "hora" ? "h" : ""}
               </Text>
@@ -135,7 +140,7 @@ function QuoteDoc({ d }: { d: QuotePdfInput }) {
           );
         })}
         <Text style={[s.muted, { marginTop: 4, fontSize: 7.5 }]}>
-          Importes por {d.snap.days} día{d.snap.days > 1 ? "s" : ""} de evento; los artículos por día llevan aplicado el escalado por duración en el total.
+          {quotePriceNote(d.snap.rows, d.snap.days)}
         </Text>
 
         <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 12 }} wrap={false}>
@@ -161,19 +166,18 @@ function QuoteDoc({ d }: { d: QuotePdfInput }) {
           {d.plan ? <Image src={d.plan} style={{ width: "100%", maxHeight: 330, objectFit: "contain", marginBottom: 14 }} /> : <Text style={s.muted}>Plano no disponible.</Text>}
           {d.snap.tents.map((tent, i) => (
             <View key={i} style={{ marginBottom: 12 }} wrap={false}>
-              <Text style={s.h2}>{tent.label}</Text>
-              {tent.metrics ? (
-                <Text style={[s.muted, { marginBottom: 6 }]}>
-                  {num(tent.metrics.superficie)} m² cubiertos · {num(tent.metrics.weightKg / 1000)} t de material · {num(tent.metrics.montajeHoras)} h·persona de montaje
-                </Text>
+              <Text style={s.h2}>{tent.description || tent.label}</Text>
+              {/* weight and assembly hours are internal: only the covered surface goes to the client */}
+              {tent.metrics ? <Text style={[s.muted, { marginBottom: 6 }]}>{num(tent.metrics.superficie)} m² cubiertos</Text> : null}
+              {d.showComponents && (tent.bom ?? []).length > 0 ? (
+                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                  {(tent.bom ?? []).map((b, j) => (
+                    <Text key={j} style={{ width: "50%", paddingVertical: 2 }}>
+                      {num(b.quantity)} {b.unit === "m2" ? "m²" : "×"} {b.name}
+                    </Text>
+                  ))}
+                </View>
               ) : null}
-              <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                {(tent.bom ?? []).map((b, j) => (
-                  <Text key={j} style={{ width: "50%", paddingVertical: 2 }}>
-                    {num(b.quantity)} {b.unit === "m2" ? "m²" : "×"} {b.name}
-                  </Text>
-                ))}
-              </View>
             </View>
           ))}
         </Page>
@@ -293,6 +297,7 @@ export async function renderQuotePdf(tx: Tx, quoteId: string, tenantName: string
           email: st?.email ?? "",
           logo: await storageDataUrl(st?.logoUrl),
         },
+        showComponents: st?.quoteShowComponents ?? false,
         cover: await coverImage(st?.quoteCoverUrl),
         client: c ? { name: c.name, taxId: c.taxId, email: c.email } : null,
         venue: v ? `${v.name}${v.city ? `, ${v.city}` : ""}` : p?.locationAddress ?? null,

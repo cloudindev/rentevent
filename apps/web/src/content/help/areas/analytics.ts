@@ -6,7 +6,7 @@ export const area: HelpArea = {
   summary: "Informes de ocupación de carpas, ingresos, clientes, rentabilidad por proyecto y horas de personal, con exportación a CSV.",
   overview: [
     "Analytics reúne en una página los indicadores principales del negocio para el periodo que elijas: cuánto se ha facturado, qué ocupación han tenido las cerchas de cada familia de carpa, qué clientes facturan más, qué margen deja cada proyecto y cuántas horas ha trabajado el equipo frente a las planificadas.",
-    "Los datos salen de otras áreas: las facturas de Ventas, las reservas de material de los pedidos, los costes de subalquileres, compras y líneas de pedido, y los turnos y fichajes de Personal. No hay que preparar nada: basta con trabajar con normalidad en la aplicación.",
+    "Los datos salen de otras áreas: las facturas de Ventas, las reservas de material de los pedidos, los costes de subalquileres, gastos y líneas de pedido, y los turnos y fichajes de Personal. No hay que preparar nada: basta con trabajar con normalidad en la aplicación.",
     "Cada bloque tiene su propio botón **CSV** para descargar los datos y seguir trabajando con ellos en una hoja de cálculo.",
   ],
   concepts: [
@@ -14,7 +14,7 @@ export const area: HelpArea = {
     { term: "Facturado (base)", definition: "Suma de la base imponible de las facturas emitidas, cobradas o vencidas, sin IVA." },
     { term: "Ocupación de cerchas", definition: "Media mensual de cerchas reservadas (pedidos confirmados y opciones) sobre el stock utilizable de cada familia." },
     { term: "Ingreso facturado o presupuestado", definition: "En rentabilidad, el ingreso de un proyecto es lo facturado; si aún no hay factura, el último presupuesto de sus pedidos sin IVA." },
-    { term: "Coste estimado", definition: "Material, subalquileres, compras del proyecto y horas fichadas en sus turnos por el coste por hora de cada trabajador." },
+    { term: "Coste estimado", definition: "Material, subalquileres, gastos del proyecto y horas fichadas en sus turnos por el coste por hora de cada trabajador." },
   ],
   articles: [
     {

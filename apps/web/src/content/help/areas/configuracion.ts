@@ -278,6 +278,11 @@ export const area: HelpArea = {
           tip: "Prepárala en A4 vertical (por ejemplo 2480 × 3508 px) para que se imprima nítida. Si es más ancha o más alta que un A4, se ajusta a la página sin recortarse.",
         },
         {
+          title: "Decide si el cliente ve los componentes de las carpas",
+          text: "Por defecto el presupuesto describe cada carpa en una línea («CARPA 15 × 50 M ANCLADA SOBRE CÉSPED, SOLO TECHO») con sus m² y sin listar piezas. Activa **Componentes de las carpas en el presupuesto** si quieres que también salga el desglose de cerchas, pilares, correas, tensores…",
+          tip: "El peso del material y las horas de montaje nunca salen en el presupuesto: son datos internos.",
+        },
+        {
           title: "Consulta las plantillas de correo",
           text: "**Plantillas de correo** lista cada plantilla con su nombre, su clave y su asunto.",
         },

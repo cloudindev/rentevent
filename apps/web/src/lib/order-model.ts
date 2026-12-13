@@ -19,7 +19,7 @@ import {
 
 /** `active: false` = deactivated family, loaded only so existing orders keep working. */
 export type FamilyLite = StructureFamily & { price: number; priceMode: "m2" | "ml"; active?: boolean };
-export type ItemLite = BomItem & { price: number; priceMode: PriceMode; costPrice: number; category: string; kind: string; stockTotal: number; stockRepair: number };
+export type ItemLite = BomItem & { price: number; priceMode: PriceMode; costPrice: number; category: string; kind: string; stockTotal: number; stockRepair: number; defaultDiscountPct?: number };
 export type KitLite = { id: string; sku: string; name: string; price: number; items: { itemId: string; quantity: number }[] };
 
 export type TentLine = {
@@ -39,7 +39,8 @@ export type WorkLine = TentLine | ItemLine | KitLine | ServiceLine;
 
 export type Catalogue = { families: FamilyLite[]; rules: BomRule[]; items: ItemLite[]; vehicles: VehicleType[]; kits: KitLite[]; gutter: { itemId: string; unitLength: number } | null };
 
-export type PricedRow = PricedLineInput & { description: string; lineKey: string; itemId: string | null; parent: boolean };
+/** `tentId`/`tentHead`: rows of a configured tent; the head is its first row (base tent, or the jaima item). */
+export type PricedRow = PricedLineInput & { description: string; lineKey: string; itemId: string | null; parent: boolean; tentId?: string; tentHead?: boolean };
 
 /** Expands work lines into material requirements (by item). */
 export function materialOf(lines: WorkLine[], cat: Catalogue) {
@@ -73,7 +74,7 @@ export function pricedRows(lines: WorkLine[], cat: Catalogue, boms: Map<string, 
         const tentBom = bom?.tents.find((x) => x.id === t.id)?.result.lines ?? [];
         const rows = tentQuoteLines({ family: fam, modules: fam.roofShape === "jaima" ? 1 : t.config.modules, pricing: { mode: fam.priceMode, price: l.unitPrice ?? fam.price }, bomLines: tentBom, itemPrices });
         if (fam.roofShape === "jaima") rows.shift();
-        rows.forEach((r, i) => out.push({ ...r, discountPct: l.discountPct, lineKey: l.key, parent: i === 0 && fam.roofShape !== "jaima", description: i === 0 && t.label ? `${r.description} · ${t.label}` : r.description }));
+        rows.forEach((r, i) => out.push({ ...r, discountPct: l.discountPct, lineKey: l.key, parent: i === 0 && fam.roofShape !== "jaima", description: i === 0 && t.label ? `${r.description} · ${t.label}` : r.description, tentId: t.id, tentHead: i === 0 }));
       });
       const gutterLine = bom?.lines.find((x) => x.itemId === cat.gutter?.itemId);
       const gutterItem = cat.gutter ? cat.items.find((i) => i.id === cat.gutter!.itemId) : null;

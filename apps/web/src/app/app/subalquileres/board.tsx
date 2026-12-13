@@ -67,7 +67,7 @@ export function SubrentalsBoard({ rows, suppliers, items, orders, canEdit, canFi
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}
-                  {canFinance && r.status !== "cancelado" && (r.purchaseId ? <Button asChild size="sm" variant="ghost"><Link href={`/app/compras?id=${r.purchaseId}`}><Receipt /> Factura</Link></Button> : <Button size="sm" variant="ghost" disabled={pending} onClick={() => start(async () => { const x = await purchaseFromSubrental({ id: r.id }); if (x.ok) toast.success("Factura de proveedor registrada en Compras"); else toast.error(x.error); router.refresh(); })}><Receipt /> Registrar factura</Button>)}
+                  {canFinance && r.status !== "cancelado" && (r.purchaseId ? <Button asChild size="sm" variant="ghost"><Link href={`/app/compras?id=${r.purchaseId}`}><Receipt /> Factura</Link></Button> : <Button size="sm" variant="ghost" disabled={pending} onClick={() => start(async () => { const x = await purchaseFromSubrental({ id: r.id }); if (x.ok) toast.success("Factura de proveedor registrada en Gastos"); else toast.error(x.error); router.refresh(); })}><Receipt /> Registrar factura</Button>)}
                 </TD>
               </TR>
             ))}

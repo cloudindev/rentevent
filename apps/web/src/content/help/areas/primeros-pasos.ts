@@ -385,7 +385,7 @@ export const area: HelpArea = {
         },
       ],
       notes: [
-        "Finanzas (Dashboard, Ventas, Compras y Tesorería), Configuración de la empresa y Usuarios y roles son exclusivos del Administrador con los permisos estándar.",
+        "Finanzas (Dashboard, Ventas, Gastos y Tesorería), Configuración de la empresa y Usuarios y roles son exclusivos del Administrador con los permisos estándar.",
         "Además de los roles, el administrador puede decidir qué roles ven datos sensibles (margen, costes y coste por hora del personal) en Permisos por campo.",
       ],
     },

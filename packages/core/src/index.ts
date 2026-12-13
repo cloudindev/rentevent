@@ -4,6 +4,7 @@ export * from "./tent/variables";
 export * from "./tent/seating";
 export * from "./tent/bom";
 export * from "./tent/composition";
+export * from "./tent/describe";
 export * from "./geometry/tent";
 export * from "./geometry/plan";
 export * from "./availability";

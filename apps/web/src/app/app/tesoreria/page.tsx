@@ -39,7 +39,7 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
         <div className="grid gap-3 sm:grid-cols-4">
           <Kpi label="Saldo total" value={formatEUR(total)} hint={`${data.accounts.length} cuenta${data.accounts.length === 1 ? "" : "s"}`} />
           <Kpi label="Cobros previstos" value={formatEUR(data.fc.receivables)} hint="Facturas emitidas pendientes" />
-          <Kpi label="Pagos previstos" value={formatEUR(data.fc.payables)} hint="Compras pendientes" />
+          <Kpi label="Pagos previstos" value={formatEUR(data.fc.payables)} hint="Gastos pendientes" />
           <Kpi label="Saldo a 30 días" value={formatEUR(in30)} tone={in30 < 0 ? "danger" : undefined} />
         </div>
 

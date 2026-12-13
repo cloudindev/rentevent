@@ -60,7 +60,7 @@ export function AddSearch({
         label: it.name,
         hint: `${it.sku} · ${it.priceMode === "incluido" ? "incluido" : formatEUR(it.price)}`,
         icon: Box,
-        make: () => ({ key: newKey(), kind: "articulo", itemId: it.id, description: it.name, quantity: 1, unitPrice: it.price, priceMode: it.priceMode === "incluido" ? "unidad" : it.priceMode, discountPct: 0 }),
+        make: () => ({ key: newKey(), kind: "articulo", itemId: it.id, description: it.name, quantity: 1, unitPrice: it.price, priceMode: it.priceMode === "incluido" ? "unidad" : it.priceMode, discountPct: it.defaultDiscountPct ?? 0 }),
       });
     }
     for (const k of catalogue.kits) {

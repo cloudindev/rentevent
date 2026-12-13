@@ -97,7 +97,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
             <Card>
               <CardHeader>
                 <CardTitle>Pedidos</CardTitle>
-                {can(ctx.role, "comercial") && <Button asChild size="sm" variant="outline"><Link href={`/app/pedidos/nuevo?proyecto=${p.id}`}><Plus /> Pedido</Link></Button>}
+                {can(ctx.role, "comercial") && <Button asChild size="sm" variant="outline"><Link href={`/app/pedidos/nuevo?proyecto=${p.id}`}><Plus /> Añadir materiales o servicios</Link></Button>}
               </CardHeader>
               <CardContent>
                 {d.os.length === 0 ? <p className="text-sm text-muted-foreground">Sin pedidos.</p> : (
@@ -155,7 +155,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
                   <div className="flex justify-between"><span className="text-muted-foreground">Personal {crewReal > 0 ? "(fichado)" : "(previsto)"}</span><span className="tabular">− {formatEUR(crewCost)}</span></div>
                   <div className="flex justify-between"><span className="text-muted-foreground">Transporte y costes de línea</span><span className="tabular">− {formatEUR(linesCost)}</span></div>
                   <div className="flex justify-between"><span className="text-muted-foreground">Subalquileres</span><span className="tabular">− {formatEUR(subsCost)}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">Compras imputadas</span><span className="tabular">− {formatEUR(purchCost)}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Gastos imputados</span><span className="tabular">− {formatEUR(purchCost)}</span></div>
                   <div className="mt-2 flex justify-between border-t pt-2 font-semibold"><span>Margen</span><span className={`tabular ${margin < 0 ? "text-danger" : "text-success"}`}>{formatEUR(margin)}{revenue > 0 ? ` · ${Math.round((margin / revenue) * 100)} %` : ""}</span></div>
                 </CardContent>
               </Card>

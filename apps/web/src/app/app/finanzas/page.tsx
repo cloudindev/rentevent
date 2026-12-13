@@ -112,7 +112,7 @@ export default async function FinanceDashboard() {
           <CardHeader>
             <div>
               <CardTitle>Margen por proyecto</CardTitle>
-              <CardDescription>Ingreso facturado (o presupuesto aceptado si aún no se ha facturado) frente al coste estimado de líneas, subalquileres, compras imputadas y horas fichadas.</CardDescription>
+              <CardDescription>Ingreso facturado (o presupuesto aceptado si aún no se ha facturado) frente al coste estimado de líneas, subalquileres, gastos imputados y horas fichadas.</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="px-0 pb-0">
@@ -132,7 +132,7 @@ export default async function FinanceDashboard() {
                         <>
                           <th className="px-3 py-2.5 text-right font-normal">Material y servicios</th>
                           <th className="px-3 py-2.5 text-right font-normal">Subalquiler</th>
-                          <th className="px-3 py-2.5 text-right font-normal">Compras</th>
+                          <th className="px-3 py-2.5 text-right font-normal">Gastos</th>
                           <th className="px-3 py-2.5 text-right font-normal">Personal</th>
                           <th className="px-3 py-2.5 text-right font-normal">Margen</th>
                           <th className="px-5 py-2.5 text-right font-normal">%</th>

@@ -9,6 +9,8 @@ export type CatalogItem = BomItem & {
   price: number;
   priceMode: PriceMode;
   costPrice: number;
+  /** % discount pre-filled when the item is added to an order */
+  defaultDiscountPct: number;
   stockTotal: number;
   stockRepair: number;
   location: string | null;
@@ -82,6 +84,7 @@ export async function loadCatalog(tx: Tx, opts: { includeInactive?: boolean; inc
       price: Number(i.price),
       priceMode: i.priceMode as PriceMode,
       costPrice: Number(i.costPrice),
+      defaultDiscountPct: Number(i.defaultDiscountPct),
       stockTotal: Number(i.stockTotal),
       stockRepair: Number(i.stockRepair),
       location: i.location,

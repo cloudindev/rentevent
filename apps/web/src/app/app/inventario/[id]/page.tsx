@@ -71,6 +71,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             priceMode: item.priceMode as "unidad",
             costPrice: Number(item.costPrice),
             replacementCost: Number(item.replacementCost),
+            defaultDiscountPct: Number(item.defaultDiscountPct),
             stockTotal: Number(item.stockTotal),
             location: item.location,
             description: item.description,

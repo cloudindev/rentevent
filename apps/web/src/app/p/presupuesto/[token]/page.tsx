@@ -8,6 +8,7 @@ import { findQuoteByToken, quoteBlock } from "@/server/public-quote";
 import { formatEUR, formatRange, initials } from "@/lib/utils";
 import { PublicQuoteClient } from "./client";
 import { termsBlocks } from "@/lib/terms";
+import { quotePriceNote } from "@/lib/quote-text";
 
 export const metadata: Metadata = { title: "Presupuesto", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export default async function PublicQuotePage({ params }: { params: Promise<{ to
   });
   const snap = normalizeSnapshot(d.row.snapshot, d.order);
   const comps = snap.tents.map((t) => compositionSchema.safeParse(t.composition)).filter((r) => r.success).map((r) => r.data!);
+  const anyDiscount = snap.rows.some((r) => r.discountPct);
   const composition = comps.length ? { version: 1 as const, tents: comps.flatMap((c) => c.tents), gutters: comps.flatMap((c) => c.gutters), site: null } : null;
   return (
     <div className="min-h-dvh bg-canvas">
@@ -58,24 +60,27 @@ export default async function PublicQuotePage({ params }: { params: Promise<{ to
               <tr>
                 <th className="px-4 py-2.5 text-left font-normal">Concepto</th>
                 <th className="px-4 py-2.5 text-right font-normal">Cantidad</th>
+                {anyDiscount && <th className="px-4 py-2.5 text-right font-normal">Dto.</th>}
                 <th className="px-4 py-2.5 text-right font-normal">Importe</th>
               </tr>
             </thead>
             <tbody>
               {snap.rows.map((r, i) => (
                 <tr key={i} className="border-t">
-                  <td className={`px-4 py-2.5 ${r.kind === "carpa" ? "font-medium" : r.kind === "suplemento" ? "pl-8 text-muted-foreground" : ""}`}>{r.description}</td>
+                  <td className={`px-4 py-2.5 ${r.kind === "carpa" || r.tentHead ? "font-medium" : r.kind === "suplemento" ? "pl-8 text-muted-foreground" : ""}`}>{r.description}</td>
                   <td className="tabular px-4 py-2.5 text-right">{r.quantity}{r.priceMode === "m2" ? " m²" : ""}</td>
+                  {anyDiscount && <td className="tabular px-4 py-2.5 text-right">{r.discountPct ? `${r.discountPct} %` : ""}</td>}
                   <td className="tabular px-4 py-2.5 text-right">{formatEUR(r.quantity * r.unitPrice * (1 - r.discountPct / 100))}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot className="border-t bg-subtle text-sm">
-              <tr><td className="px-4 py-2 text-muted-foreground" colSpan={2}>Base imponible</td><td className="tabular px-4 py-2 text-right">{formatEUR(snap.totals.taxable)}</td></tr>
-              <tr><td className="px-4 py-2 text-muted-foreground" colSpan={2}>IVA</td><td className="tabular px-4 py-2 text-right">{formatEUR(snap.totals.vat)}</td></tr>
-              <tr className="text-base font-semibold"><td className="px-4 py-3" colSpan={2}>Total</td><td className="tabular px-4 py-3 text-right">{formatEUR(snap.totals.total)}</td></tr>
+              <tr><td className="px-4 py-2 text-muted-foreground" colSpan={anyDiscount ? 3 : 2}>Base imponible</td><td className="tabular px-4 py-2 text-right">{formatEUR(snap.totals.taxable)}</td></tr>
+              <tr><td className="px-4 py-2 text-muted-foreground" colSpan={anyDiscount ? 3 : 2}>IVA</td><td className="tabular px-4 py-2 text-right">{formatEUR(snap.totals.vat)}</td></tr>
+              <tr className="text-base font-semibold"><td className="px-4 py-3" colSpan={anyDiscount ? 3 : 2}>Total</td><td className="tabular px-4 py-3 text-right">{formatEUR(snap.totals.total)}</td></tr>
             </tfoot>
           </table>
+          <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{quotePriceNote(snap.rows, snap.days)}</p>
         </section>
         {snap.terms && (
           <section className="rounded-xl border bg-card p-5 text-sm">

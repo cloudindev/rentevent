@@ -8,7 +8,7 @@ export const area: HelpArea = {
     "Cuando no tienes suficientes unidades de un artículo en unas fechas, puedes alquilárselas a otro proveedor. Eso es un subalquiler: indica qué artículo, cuántas unidades, de qué proveedor, entre qué fechas y con qué coste.",
     "Los subalquileres confirmados o recibidos suman stock a la disponibilidad durante sus fechas, así que hacen desaparecer las faltas de material de los pedidos. Mientras estén en Solicitado no cuentan.",
     "Puedes crearlos desde un pedido, con el botón Subalquilar del configurador de carpa, o directamente en esta pantalla. Si los vinculas a un pedido, su coste se imputa al proyecto de ese pedido y aparece en su rentabilidad.",
-    "Si tienes acceso a finanzas, desde cada subalquiler registras la factura del proveedor, que se crea en Compras.",
+    "Si tienes acceso a finanzas, desde cada subalquiler registras la factura del proveedor, que se crea en Gastos.",
   ],
   concepts: [
     { term: "Solicitado", definition: "Lo has pedido al proveedor pero aún no lo ha aceptado. No suma stock." },
@@ -89,15 +89,15 @@ export const area: HelpArea = {
     {
       slug: "registrar-factura-del-proveedor",
       title: "Registrar la factura del proveedor",
-      summary: "Pasa el coste del subalquiler a Compras para que conste como gasto.",
+      summary: "Pasa el coste del subalquiler a Gastos para que conste como gasto.",
       path: "/app/subalquileres",
       roles: "Administrador",
       steps: [
         { title: "Localiza el subalquiler", text: "Busca la fila en la tabla. El botón solo aparece si el subalquiler no está cancelado." },
-        { title: "Registra", text: "Pulsa **Registrar factura**. Se crea una compra pendiente con el coste como base y un IVA del 21 %, y verás el aviso \"Factura de proveedor registrada en Compras\"." },
-        { title: "Abre la factura", text: "A partir de ahí el botón cambia a **Factura**. Púlsalo para abrir la compra en Compras." },
+        { title: "Registra", text: "Pulsa **Registrar factura**. Se crea un gasto pendiente con el coste como base y un IVA del 21 %, y verás el aviso \"Factura de proveedor registrada en Gastos\"." },
+        { title: "Abre la factura", text: "A partir de ahí el botón cambia a **Factura**. Púlsalo para abrir el gasto en Gastos." },
       ],
-      notes: ["Solo se registra una factura por subalquiler. Revisa el importe en Compras si el proveedor te factura una cantidad distinta."],
+      notes: ["Solo se registra una factura por subalquiler. Revisa el importe en Gastos si el proveedor te factura una cantidad distinta."],
     },
   ],
 };

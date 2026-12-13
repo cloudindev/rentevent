@@ -3,22 +3,29 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
+  and,
   contacts,
+  count,
   desc,
   eq,
+  files,
   inArray,
+  invoices,
   items,
   orders,
   projectPhases,
   projects,
+  purchases,
   quotes,
+  shifts,
   subrentals,
+  tasks,
   tentTemplates,
   venues,
 } from "@rentevent/db";
 import { AvailabilityConflictError, availableMap, checkOrderAvailability, reserveOrder, syncReservations } from "@rentevent/db/services";
-import { addDays, compositionSchema, dayKey, defaultConfiguration, quoteTotals, shortagesFor } from "@rentevent/core";
-import { materialOf, orderTotals, tentLabel, type WorkLine } from "@/lib/order-model";
+import { addDays, compositionSchema, dayKey, defaultConfiguration, quoteTotals, shortagesFor, tentDescription } from "@rentevent/core";
+import { materialOf, orderTotals, tentLabel, type TentLine, type WorkLine } from "@/lib/order-model";
 import { audit } from "../audit";
 import { tenantAction, UserError } from "../action";
 import { nextCounter } from "../numbering";
@@ -304,7 +311,35 @@ export const createQuote = tenantAction(
       imageKey = `${ctx.tenantId}/presupuestos/${orderId}/v${version}.png`;
       await putObject(imageKey, Buffer.from(imagePng.split(",")[1]!, "base64"), "image/png");
     }
-    const tents = lines.filter((l) => l.kind === "carpa").map((l) => ({ label: tentLabel(l as never, cat), composition: (l as { composition: unknown }).composition, bom: t.boms.get(l.key)?.lines.map((b) => ({ name: cat.items.find((i) => i.id === b.itemId)?.name ?? "", quantity: b.quantity, unit: cat.items.find((i) => i.id === b.itemId)?.unit ?? "ud" })), metrics: t.boms.get(l.key)?.totals }));
+    // client-facing tent descriptions ("CARPA 15 × 50 M ANCLADA SOBRE CÉSPED, SOLO TECHO"), keyed by line + tent
+    const [site] = await tx.select({ groundType: venues.groundType }).from(projects).innerJoin(venues, eq(venues.id, projects.venueId)).where(eq(projects.id, o.projectId));
+    const tentText = new Map<string, string>();
+    for (const l of lines) {
+      if (l.kind !== "carpa") continue;
+      for (const tt of l.composition.tents) {
+        const fam = cat.families.find((f) => f.id === tt.config.familyId);
+        // a label that only repeats the family name adds nothing; real names ("Jaima 3", "Zona VIP") are kept
+        const label = tt.label.trim() && tt.label.trim().toLowerCase() !== fam?.name.toLowerCase() ? ` · ${tt.label.trim()}` : "";
+        if (fam) tentText.set(`${l.key}:${tt.id}`, tentDescription({ family: fam, config: tt.config, groundType: site?.groundType }) + label);
+      }
+    }
+    const lineTentText = (key: string, composition: { tents: { id: string }[] }) => {
+      const counts = new Map<string, number>();
+      for (const tt of composition.tents) {
+        const d = tentText.get(`${key}:${tt.id}`);
+        if (d) counts.set(d, (counts.get(d) ?? 0) + 1);
+      }
+      return [...counts].map(([d, n]) => (n > 1 ? `${n} × ${d}` : d)).join(" + ") || null;
+    };
+    const tents = lines
+      .filter((l): l is TentLine => l.kind === "carpa")
+      .map((l) => ({
+        label: tentLabel(l, cat),
+        description: lineTentText(l.key, l.composition),
+        composition: l.composition,
+        bom: t.boms.get(l.key)?.lines.map((b) => ({ name: cat.items.find((i) => i.id === b.itemId)?.name ?? "", quantity: b.quantity, unit: cat.items.find((i) => i.id === b.itemId)?.unit ?? "ud" })),
+        metrics: t.boms.get(l.key)?.totals,
+      }));
     const totals = quoteTotals(t.rows, { days, holiday: o.holiday, settings: pricing.pricing, globalDiscountPct: Number(o.discountPct) });
     const validUntil = new Date(Date.now() + pricing.validity * 86_400_000).toISOString().slice(0, 10);
     const [q] = await tx
@@ -314,7 +349,7 @@ export const createQuote = tenantAction(
         version,
         number: `${o.number}-${version}`,
         status: "borrador",
-        snapshot: { rows: t.rows.map((r) => ({ description: r.description, quantity: r.quantity, unitPrice: r.unitPrice, priceMode: r.priceMode, discountPct: r.discountPct, kind: r.kind, taxRate: r.taxRate ?? pricing.pricing.vatRate })), totals, tents, terms: pricing.terms, days, imageKey, title: o.title, eventStart: o.eventStart, eventEnd: o.eventEnd, periodStart: o.periodStart, periodEnd: o.periodEnd },
+        snapshot: { rows: t.rows.map((r) => ({ ...(r.tentHead ? { tentHead: true } : {}), description: (r.tentHead && r.tentId && tentText.get(`${r.lineKey}:${r.tentId}`)) || r.description, quantity: r.quantity, unitPrice: r.unitPrice, priceMode: r.priceMode, discountPct: r.discountPct, kind: r.kind, taxRate: r.taxRate ?? pricing.pricing.vatRate })), totals, tents, terms: pricing.terms, days, imageKey, title: o.title, eventStart: o.eventStart, eventEnd: o.eventEnd, periodStart: o.periodStart, periodEnd: o.periodEnd },
         total: totals.total,
         validUntil,
         publicToken: randomBytes(18).toString("base64url"),
@@ -372,3 +407,40 @@ export const saveAsTemplate = tenantAction(z.object({ name: z.string().trim().mi
   return { id: row!.id };
 });
 
+
+/**
+ * Discards a draft order that never got a quote or an invoice ("Descartar" in the editor).
+ * The project created together with it goes too, when nothing else hangs from it.
+ */
+export const discardOrder = tenantAction(z.object({ orderId: z.string().uuid() }), "comercial", async ({ orderId }, tx, ctx) => {
+  const [o] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
+  if (!o) throw new UserError("Pedido no encontrado");
+  if (o.status !== "borrador") throw new UserError("Solo se pueden descartar pedidos en borrador. Para los demás, cámbialos a «Cancelado».");
+  const n = async (q: Promise<{ n: number }[]>) => (await q)[0]?.n ?? 0;
+  if (await n(tx.select({ n: count() }).from(quotes).where(eq(quotes.orderId, orderId)))) throw new UserError("El pedido ya tiene presupuestos: cancélalo en lugar de descartarlo.");
+  if (await n(tx.select({ n: count() }).from(invoices).where(eq(invoices.orderId, orderId)))) throw new UserError("El pedido ya tiene facturas: cancélalo en lugar de descartarlo.");
+  if (await n(tx.select({ n: count() }).from(subrentals).where(eq(subrentals.orderId, orderId)))) throw new UserError("El pedido tiene subalquileres: cancélalo en lugar de descartarlo.");
+  await tx.delete(orders).where(eq(orders.id, orderId));
+  await audit(tx, ctx, "order", orderId, "borrar", { numero: o.number, titulo: o.title });
+  let projectKept = true;
+  const [p] = await tx.select().from(projects).where(eq(projects.id, o.projectId));
+  if (p && Math.abs(p.createdAt.getTime() - o.createdAt.getTime()) < 60_000) {
+    const busy =
+      (await n(tx.select({ n: count() }).from(orders).where(eq(orders.projectId, p.id)))) +
+      (await n(tx.select({ n: count() }).from(tasks).where(eq(tasks.projectId, p.id)))) +
+      (await n(tx.select({ n: count() }).from(shifts).where(eq(shifts.projectId, p.id)))) +
+      (await n(tx.select({ n: count() }).from(invoices).where(eq(invoices.projectId, p.id)))) +
+      (await n(tx.select({ n: count() }).from(purchases).where(eq(purchases.projectId, p.id)))) +
+      (await n(tx.select({ n: count() }).from(subrentals).where(eq(subrentals.projectId, p.id)))) +
+      (await n(tx.select({ n: count() }).from(files).where(and(eq(files.entity, "project"), eq(files.entityId, p.id)))));
+    if (!busy) {
+      await tx.delete(projects).where(eq(projects.id, p.id));
+      await audit(tx, ctx, "project", p.id, "borrar", { numero: p.number, motivo: "pedido descartado" });
+      projectKept = false;
+    }
+  }
+  if (projectKept) await syncProjectStatus(tx, o.projectId);
+  revalidatePath("/app/pedidos");
+  revalidatePath("/app/proyectos");
+  return { projectId: projectKept ? o.projectId : null };
+});

@@ -122,10 +122,10 @@ export const MODULES: ProductModule[] = [
     icon: Landmark,
     short: "Facturas, cobros y previsión de caja.",
     headline: "Factura el montaje el mismo día que lo desmontas.",
-    intro: "Anticipos, facturas, rectificativas y series, con cobros, compras y tesorería en el mismo sitio. Preparado para Verifactu y factura electrónica.",
+    intro: "Anticipos, facturas, rectificativas y series, con cobros, gastos y tesorería en el mismo sitio. Preparado para Verifactu y factura electrónica.",
     features: [
       { title: "Ventas", text: "Del pedido a la factura en un clic, con anticipos descontados." },
-      { title: "Compras", text: "Facturas de proveedor y coste de subalquiler imputado a cada proyecto." },
+      { title: "Gastos", text: "Facturas de proveedor y coste de subalquiler imputado a cada proyecto." },
       { title: "Tesorería", text: "Cuentas, movimientos, conciliación y previsión de caja." },
       { title: "Exportación contable", text: "Ficheros listos para tu asesoría." },
     ],

@@ -1,14 +1,15 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ListChecks } from "lucide-react";
+import { ListChecks, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { checkLines, daysBetween, type LineCheck } from "@rentevent/core";
 import type { OrderWorkspaceData } from "@/server/orders";
 import { orderTotals, type WorkLine } from "@/lib/order-model";
 import { DateChip, PageHeader } from "@/components/app/page-header";
 import { formatRange } from "@/lib/utils";
-import { saveOrderLines } from "@/server/actions/orders";
+import { discardOrder, saveOrderLines } from "@/server/actions/orders";
+import { Button } from "@/components/ui/button";
 import { AddSearch } from "./add-search";
 import { LinesTable, type SelectedRow } from "./lines-table";
 import { TimelineCard } from "./timeline-card";
@@ -103,6 +104,36 @@ export function OrderWorkspace({ data, perms }: { data: OrderWorkspaceData; perm
     return () => clearTimeout(t);
   }, [lines, dirty, editable, order.id, router]);
 
+  // "Guardar y salir": the editor autosaves; this flushes any pending change before leaving
+  const [leaving, startLeave] = useTransition();
+  const saveAndExit = () =>
+    startLeave(async () => {
+      if (dirty && editable) {
+        const r = await saveOrderLines({ orderId: order.id, lines: latest.current });
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        setDirty(false);
+      }
+      router.push("/app/pedidos");
+    });
+  // "Descartar": a draft that never got a quote can be thrown away
+  const canDiscard = perms.edit && order.status === "borrador" && data.quotes.length === 0;
+  const discard = () => {
+    if (!confirm(`¿Descartar el pedido ${order.number}? Se borrará con todas sus líneas. No se puede deshacer.`)) return;
+    setDirty(false); // stops a pending autosave from writing to the order being deleted
+    startLeave(async () => {
+      const r = await discardOrder({ orderId: order.id });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success(`Pedido ${order.number} descartado`);
+      router.push(r.data.projectId ? `/app/proyectos/${r.data.projectId}` : "/app/pedidos");
+    });
+  };
+
   const shortTotal = [...checks.values()].reduce((s, c) => s + c.shortage, 0);
   const selectedTent = selected?.kind === "carpa" ? lines.find((l) => l.key === selected.lineKey && l.kind === "carpa") : null;
 
@@ -119,6 +150,14 @@ export function OrderWorkspace({ data, perms }: { data: OrderWorkspaceData; perm
         ) : (
           <DateChip>{formatRange(order.periodStart, order.periodEnd)}</DateChip>
         )}
+        {canDiscard && (
+          <Button size="sm" variant="ghost" className="text-danger" disabled={leaving} onClick={discard}>
+            <Trash2 /> Descartar
+          </Button>
+        )}
+        <Button size="sm" variant="outline" disabled={leaving} onClick={saveAndExit}>
+          <LogOut /> {leaving ? "Saliendo…" : editable ? "Guardar y salir" : "Salir"}
+        </Button>
         <StatusMenu orderId={order.id} status={order.status} canConfirm={perms.confirm} canEdit={perms.edit} optionExpiresAt={order.optionExpiresAt} dirty={dirty || saving} />
       </PageHeader>
       <div className="grid gap-5 p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_340px]">

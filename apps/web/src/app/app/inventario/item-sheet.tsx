@@ -23,6 +23,7 @@ export type ItemFormValues = {
   priceMode: "unidad" | "dia" | "periodo" | "m2" | "ml" | "incluido" | "hora" | "km";
   costPrice: number;
   replacementCost: number;
+  defaultDiscountPct?: number;
   stockTotal: number;
   location: string | null;
   description: string | null;
@@ -31,7 +32,7 @@ export type ItemFormValues = {
   container?: "caja" | "conjunto" | null;
 };
 
-const EMPTY: ItemFormValues = { id: null, sku: "", name: "", category: "General", kind: "granel", unit: "ud", role: "otro", roleAmount: 1, weightKg: 0, volumeM3: 0, price: 0, priceMode: "unidad", costPrice: 0, replacementCost: 0, stockTotal: 0, location: null, description: null, inspectionIntervalDays: null, active: true };
+const EMPTY: ItemFormValues = { id: null, sku: "", name: "", category: "General", kind: "granel", unit: "ud", role: "otro", roleAmount: 1, weightKg: 0, volumeM3: 0, price: 0, priceMode: "unidad", costPrice: 0, replacementCost: 0, defaultDiscountPct: 0, stockTotal: 0, location: null, description: null, inspectionIntervalDays: null, active: true };
 
 export function ItemSheet({ open, onOpenChange, initial }: { open: boolean; onOpenChange: (o: boolean) => void; initial?: ItemFormValues }) {
   const router = useRouter();
@@ -106,6 +107,9 @@ export function ItemSheet({ open, onOpenChange, initial }: { open: boolean; onOp
             <option value="km">Por km</option>
             <option value="incluido">Incluido en la carpa</option>
           </NativeSelect>
+        </Field>
+        <Field label="Descuento por defecto (%)" htmlFor="it-dto" error={errors.defaultDiscountPct} hint="Se aplica al añadirlo a un pedido; se puede cambiar en cada línea">
+          <Input id="it-dto" type="number" step="0.01" min={0} max={100} value={v.defaultDiscountPct ?? 0} onChange={set("defaultDiscountPct")} />
         </Field>
         <Field label="Coste" htmlFor="it-cost">
           <Input id="it-cost" type="number" step="0.01" min={0} value={v.costPrice} onChange={set("costPrice")} />
