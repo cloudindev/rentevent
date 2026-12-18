@@ -229,12 +229,9 @@ export function InvoiceActions({
       </Dialog>
 
       <Dialog open={dialog === "proforma"} onOpenChange={(o) => !o && close()}>
-        <DialogContent size="sm">
+        <DialogContent size="sm" aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>Generar factura proforma</DialogTitle>
-            <DialogDescription>
-              Es la solicitud de pago al cliente, sin validez fiscal: lleva numeración propia (PF), la fecha de hoy y el vencimiento según las condiciones de pago del cliente, contado desde hoy. Al registrar el cobro se emite la factura definitiva.
-            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={close}>
