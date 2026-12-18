@@ -1,4 +1,5 @@
 import "server-only";
+import { clientWhatsAppPhone } from "./contact-phone";
 import { and, asc, contacts, desc, eq, kitItems, or, kits, orderLines, orders, projects, quotes, tenantSettings, tentConfigurations, venues, type Tx } from "@rentevent/db";
 import { loadAvailabilityInputs, marginMinutes } from "@rentevent/db/services";
 import { compositionSchema, DEFAULT_PRICING, gutterFromItems, haversineKm, roadKm, type PricingSettings } from "@rentevent/core";
@@ -97,6 +98,7 @@ export async function loadOrderWorkspace(tx: Tx, orderId: string) {
       clientId: order.clientId,
       clientName: client?.name ?? null,
       clientEmail: client?.email ?? null,
+      clientPhone: await clientWhatsAppPhone(tx, order.clientId),
       venueId: project?.venueId ?? null,
       venueName: venue?.name ?? project?.locationAddress ?? null,
       anchoringAllowed: venue?.anchoringAllowed ?? true,

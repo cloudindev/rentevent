@@ -13,6 +13,8 @@ import { formatDate, formatEUR, formatTime } from "@/lib/utils";
 import { tenantDb } from "@/server/context";
 import { weeklyOccupancy } from "@/server/occupancy";
 import { now } from "@/lib/now";
+import { daysUntil, proformaDeadline } from "@/lib/proforma";
+import { listInvoices } from "@/server/finance/queries";
 
 export const metadata = { title: "Inicio" };
 
@@ -71,7 +73,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const trusses = await tx.select({ id: items.id, sku: items.sku, total: items.stockTotal, repair: items.stockRepair }).from(items).where(and(eq(items.role, "cercha"), eq(items.active, true))).orderBy(asc(items.sku));
     const occ = await weeklyOccupancy(tx, trusses.map((t) => t.id), new Map(trusses.map((t) => [t.id, { total: Number(t.total), repair: Number(t.repair) }])), 8);
 
-    return { ctx, settings, phases, conflicts, understaffed, pending, expiring: expiring?.c ?? 0, sentQuotes: sentQuotes[0]?.c ?? 0, billing, overdue, trusses, occ };
+    // pro formas whose invoice must be issued within a week (or is already late)
+    const proformaDue = can(ctx.role, "finanzas")
+      ? (await listInvoices(tx, { estado: "proforma" }))
+          .map((r) => ({ r, dl: proformaDeadline({ kind: r.kind, serviceEnd: r.serviceEnd, proformaDate: r.proformaDate, clientTaxId: r.clientTaxId }) }))
+          .filter((x) => x.dl?.date && daysUntil(x.dl.date, today) <= 7)
+          .map((x) => ({ id: x.r.id, number: x.r.proformaNumber!, client: x.r.clientName, date: x.dl!.date!, days: daysUntil(x.dl!.date!, today) }))
+          .sort((a, b) => a.days - b.days)
+      : [];
+
+    return { ctx, settings, phases, conflicts, understaffed, pending, expiring: expiring?.c ?? 0, sentQuotes: sentQuotes[0]?.c ?? 0, billing, overdue, trusses, occ, proformaDue };
   });
   const { ctx } = d;
   const hello = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long" }).format(new Date());
@@ -100,6 +111,28 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         )}
         <h2 className="text-xl font-semibold">Hola, {ctx.user.name.split(" ")[0]}</h2>
+        {d.proformaDue.length > 0 && (
+          <div className="rounded-xl border border-warning/30 bg-warning-bg px-4 py-3 text-sm text-warning">
+            <p className="font-medium">
+              {d.proformaDue.length === 1 ? "Una proforma tiene" : `${d.proformaDue.length} proformas tienen`} que pasar a factura esta semana (plazo legal, aunque no se hayan cobrado):
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {d.proformaDue.slice(0, 5).map((p) => (
+                <li key={p.id}>
+                  <Link href={`/app/ventas/${p.id}`} className="underline-offset-2 hover:underline">
+                    {p.number}
+                    {p.client ? ` · ${p.client}` : ""} · {p.days < 0 ? `plazo vencido el ${formatDate(p.date)}` : p.days === 0 ? "hoy es el último día" : `antes del ${formatDate(p.date)}`}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {d.proformaDue.length > 5 && (
+              <Link href="/app/ventas?vista=proformas" className="mt-1 inline-block underline">
+                Ver todas
+              </Link>
+            )}
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {kpis.map((k) => (
             <Link key={k.label} href={k.href} className="group rounded-xl border bg-card p-4 transition-colors hover:bg-subtle">

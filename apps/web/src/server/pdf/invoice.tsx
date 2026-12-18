@@ -39,9 +39,20 @@ function InvoiceDoc({ d }: { d: InvoicePdfData }) {
   const { inv, settings } = d;
   const client = (inv.clientSnapshot as ClientSnapshot | null) ?? null;
   const t = invoiceTotals(d.lines);
-  const title = inv.kind === "rectificativa" ? "Factura rectificativa" : inv.kind === "anticipo" ? "Factura de anticipo" : "Factura";
+  // a pro forma is a payment request with no fiscal value; the invoice is issued from it later
+  const proforma = !inv.fullNumber && !!inv.proformaNumber;
+  const title = proforma
+    ? inv.kind === "anticipo"
+      ? "Factura proforma de anticipo"
+      : "Factura proforma"
+    : inv.kind === "rectificativa"
+      ? "Factura rectificativa"
+      : inv.kind === "anticipo"
+        ? "Factura de anticipo"
+        : "Factura";
+  const number = inv.fullNumber ?? inv.proformaNumber;
   return (
-    <Document title={inv.fullNumber ?? "Borrador"} author={settings?.legalName ?? d.tenantName}>
+    <Document title={number ?? "Borrador"} author={settings?.legalName ?? d.tenantName}>
       <Page size="A4" style={s.page}>
         <View style={[s.between, { marginBottom: 24 }]}>
           <View>
@@ -53,8 +64,8 @@ function InvoiceDoc({ d }: { d: InvoicePdfData }) {
           </View>
           <View style={{ alignItems: "flex-end" }}>
             <Text style={s.h1}>{title}</Text>
-            <Text style={[s.accent, { fontSize: 11, marginTop: 4 }]}>{inv.fullNumber ?? "BORRADOR"}</Text>
-            <Text style={[s.muted, { marginTop: 6 }]}>Fecha: {date(inv.issueDate)}</Text>
+            <Text style={[s.accent, { fontSize: 11, marginTop: 4 }]}>{number ?? "BORRADOR"}</Text>
+            <Text style={[s.muted, { marginTop: 6 }]}>Fecha de emisión: {date(proforma ? inv.proformaDate : inv.issueDate)}</Text>
             <Text style={s.muted}>Vencimiento: {date(inv.dueDate)}</Text>
           </View>
         </View>
@@ -67,6 +78,12 @@ function InvoiceDoc({ d }: { d: InvoicePdfData }) {
             {client?.address ? <Text style={s.muted}>{client.address}</Text> : null}
             {client?.email ? <Text style={s.muted}>{client.email}</Text> : null}
           </View>
+          {proforma ? (
+            <View style={[s.box, { flex: 1, borderColor: "#c0311f" }]}>
+              <Text style={[s.label, s.accent]}>Documento sin validez fiscal</Text>
+              <Text>Esta factura proforma es una solicitud de pago y no es una factura. La factura se emitirá al recibir el pago.</Text>
+            </View>
+          ) : null}
           {inv.kind === "rectificativa" && inv.rectificationReason ? (
             <View style={[s.box, { flex: 1 }]}>
               <Text style={s.label}>Rectificación</Text>
@@ -137,14 +154,16 @@ function InvoiceDoc({ d }: { d: InvoicePdfData }) {
           {settings?.iban ? (
             <Text>
               Forma de pago: transferencia a <Text style={{ fontFamily: "Helvetica-Bold" }}>{settings.iban}</Text>
-              {inv.fullNumber ? ` indicando ${inv.fullNumber}` : ""}.
+              {number ? ` indicando ${number}` : ""}.
             </Text>
           ) : null}
+          {inv.fullNumber && inv.proformaNumber ? <Text style={[s.muted, { marginTop: 6 }]}>Factura emitida según la proforma {inv.proformaNumber}.</Text> : null}
+          {inv.fullNumber && settings?.cashAccounting ? <Text style={{ marginTop: 6, fontFamily: "Helvetica-Bold" }}>Régimen especial del criterio de caja.</Text> : null}
           {inv.notes && inv.kind !== "rectificativa" ? <Text style={[s.muted, { marginTop: 6 }]}>{inv.notes}</Text> : null}
         </View>
 
         <Text style={{ position: "absolute", bottom: 24, left: 40, right: 40, fontSize: 7, color: "#9a9a96", textAlign: "center" }} fixed>
-          {settings?.legalName || d.tenantName} · NIF {settings?.taxId || "—"} · {INVOICE_KIND_LABELS[inv.kind] ?? "Factura"} {inv.fullNumber ?? "borrador"}
+          {settings?.legalName || d.tenantName} · NIF {settings?.taxId || "—"} · {proforma ? `Factura proforma ${number} · sin validez fiscal` : `${INVOICE_KIND_LABELS[inv.kind] ?? "Factura"} ${inv.fullNumber ?? "borrador"}`}
         </Text>
       </Page>
     </Document>
@@ -172,5 +191,5 @@ export async function renderInvoicePdf(tx: Tx, invoiceId: string, tenantName: st
       ? await QRCode.toDataURL(verifactuQrUrl({ taxId: settings?.taxId ?? "", fullNumber: inv.fullNumber, issueDate: inv.issueDate, total: Number(inv.total) }), { margin: 0, width: 240 })
       : null;
   const buffer = await renderToBuffer(<InvoiceDoc d={{ inv, settings: settings ?? null, tenantName, logo: await logoDataUrl(settings?.logoUrl), qr, lines }} />);
-  return { buffer, fileName: `${inv.fullNumber ?? `borrador-${inv.id.slice(0, 8)}`}.pdf` };
+  return { buffer, fileName: `${inv.fullNumber ?? (inv.proformaNumber ? `proforma-${inv.proformaNumber}` : `borrador-${inv.id.slice(0, 8)}`)}.pdf` };
 }

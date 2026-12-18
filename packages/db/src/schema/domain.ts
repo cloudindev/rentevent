@@ -69,6 +69,8 @@ export const tenantSettings = pgTable("tenant_settings", {
   quoteCoverUrl: text("quote_cover_url"),
   /** print the parts list of each tent (trusses, poles, purlins…) in quote PDFs; off = client-facing description only */
   quoteShowComponents: boolean("quote_show_components").notNull().default(false),
+  /** Régimen especial del criterio de caja: the mandatory mention is printed on invoices */
+  cashAccounting: boolean("cash_accounting").notNull().default(false),
   capacity: jsonb("capacity").notNull().default({ coctelM2: 0.8, banqueteM2: 1.4, teatroM2: 0.9 }),
   fieldPermissions: jsonb("field_permissions").notNull().default({}),
   plan: text("plan").notNull().default("trial"),
@@ -669,6 +671,11 @@ export const invoices = pgTable(
     previousHash: text("previous_hash"),
     verifactuStatus: text("verifactu_status").notNull().default("no_enviada"),
     einvoiceStatus: text("einvoice_status").notNull().default("no_enviada"),
+    /** Pro forma (payment request, no fiscal value): own PF series, issued before the invoice */
+    proformaNumber: text("proforma_number"),
+    proformaDate: date("proforma_date"),
+    /** Secret for the client-facing PDF link (WhatsApp) */
+    publicToken: text("public_token").unique(),
   },
   (t) => [index("invoices_issue_idx").on(t.tenantId, t.issueDate)],
 );

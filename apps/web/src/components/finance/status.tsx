@@ -7,8 +7,9 @@ const INVOICE: Record<string, [Tone, string]> = {
   vencida: ["danger", "Vencida"],
   anulada: ["neutral", "Anulada"],
 };
-export function InvoiceStatus({ status, draft }: { status: string; draft?: boolean }) {
-  const [tone, label] = draft ? INVOICE.borrador! : INVOICE[status] ?? ["neutral", status];
+/** `proforma`: a draft issued as pro forma (payment request); `overdue`: its due date has passed. */
+export function InvoiceStatus({ status, draft, proforma, overdue }: { status: string; draft?: boolean; proforma?: boolean; overdue?: boolean }) {
+  const [tone, label]: [Tone, string] = proforma ? (overdue ? ["danger", "Proforma vencida"] : ["brand", "Proforma"]) : draft ? INVOICE.borrador! : INVOICE[status] ?? ["neutral", status];
   return <StatusPill tone={tone}>{label}</StatusPill>;
 }
 

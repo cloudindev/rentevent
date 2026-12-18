@@ -10,6 +10,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNull,
   invoiceSeries,
   invoices,
   isNotNull,
@@ -35,16 +36,21 @@ export type InvoiceFilters = { estado?: string; serie?: string; desde?: string; 
 
 export async function listInvoices(tx: Tx, f: InvoiceFilters) {
   const conds = [];
-  if (f.estado) conds.push(eq(invoices.status, f.estado));
+  // a pro forma is a draft with a PF number: "borrador" lists only the plain drafts
+  if (f.estado === "proforma") conds.push(isNull(invoices.fullNumber), isNotNull(invoices.proformaNumber));
+  else if (f.estado === "borrador") conds.push(isNull(invoices.fullNumber), isNull(invoices.proformaNumber));
+  else if (f.estado) conds.push(eq(invoices.status, f.estado), isNotNull(invoices.fullNumber));
   if (f.tipo) conds.push(eq(invoices.kind, f.tipo));
   if (f.serie) conds.push(eq(invoices.seriesId, f.serie));
-  if (f.desde) conds.push(gte(invoices.issueDate, f.desde));
-  if (f.hasta) conds.push(lte(invoices.issueDate, f.hasta));
-  if (f.q) conds.push(or(ilike(invoices.fullNumber, `%${f.q}%`), ilike(contacts.name, `%${f.q}%`), ilike(contacts.taxId, `%${f.q}%`)));
+  if (f.desde) conds.push(gte(sql`coalesce(${invoices.issueDate}, ${invoices.proformaDate})`, f.desde));
+  if (f.hasta) conds.push(lte(sql`coalesce(${invoices.issueDate}, ${invoices.proformaDate})`, f.hasta));
+  if (f.q) conds.push(or(ilike(invoices.fullNumber, `%${f.q}%`), ilike(invoices.proformaNumber, `%${f.q}%`), ilike(contacts.name, `%${f.q}%`), ilike(contacts.taxId, `%${f.q}%`)));
   return tx
     .select({
       id: invoices.id,
       fullNumber: invoices.fullNumber,
+      proformaNumber: invoices.proformaNumber,
+      proformaDate: invoices.proformaDate,
       kind: invoices.kind,
       status: invoices.status,
       issueDate: invoices.issueDate,
@@ -56,6 +62,7 @@ export async function listInvoices(tx: Tx, f: InvoiceFilters) {
       clientName: contacts.name,
       clientTaxId: contacts.taxId,
       orderNumber: orders.number,
+      serviceEnd: sql<Date | null>`coalesce(${orders.eventEnd}, ${orders.periodEnd})`.mapWith(orders.periodEnd),
       createdAt: invoices.createdAt,
     })
     .from(invoices)
@@ -75,7 +82,13 @@ export async function invoiceDetail(tx: Tx, id: string) {
   if (!inv) return null;
   const [pays, order, rectifies, rectifiedBy] = await Promise.all([
     tx.select().from(payments).where(eq(payments.invoiceId, id)).orderBy(asc(payments.paidOn)),
-    inv.orderId ? tx.select({ id: orders.id, number: orders.number, title: orders.title }).from(orders).where(eq(orders.id, inv.orderId)).then((r) => r[0] ?? null) : null,
+    inv.orderId
+      ? tx
+          .select({ id: orders.id, number: orders.number, title: orders.title, serviceEnd: sql<Date>`coalesce(${orders.eventEnd}, ${orders.periodEnd})`.mapWith(orders.periodEnd) })
+          .from(orders)
+          .where(eq(orders.id, inv.orderId))
+          .then((r) => r[0] ?? null)
+      : null,
     inv.rectifiesId ? tx.select({ id: invoices.id, fullNumber: invoices.fullNumber }).from(invoices).where(eq(invoices.id, inv.rectifiesId)).then((r) => r[0] ?? null) : null,
     tx.select({ id: invoices.id, fullNumber: invoices.fullNumber, status: invoices.status }).from(invoices).where(eq(invoices.rectifiesId, id)),
   ]);
@@ -258,10 +271,19 @@ export async function receivablesSummary(tx: Tx) {
       pending: sql<number>`coalesce(sum(${invoices.total} - ${invoices.paid}) filter (where ${invoices.status} in ('emitida','vencida')), 0)::float`,
       overdue: sql<number>`coalesce(sum(${invoices.total} - ${invoices.paid}) filter (where ${invoices.status} = 'vencida'), 0)::float`,
       overdueCount: sql<number>`count(*) filter (where ${invoices.status} = 'vencida')::int`,
-      drafts: sql<number>`count(*) filter (where ${invoices.fullNumber} is null)::int`,
+      drafts: sql<number>`count(*) filter (where ${invoices.fullNumber} is null and ${invoices.proformaNumber} is null)::int`,
+      proformas: sql<number>`coalesce(sum(${invoices.total}) filter (where ${invoices.fullNumber} is null and ${invoices.proformaNumber} is not null), 0)::float`,
+      proformaCount: sql<number>`count(*) filter (where ${invoices.fullNumber} is null and ${invoices.proformaNumber} is not null)::int`,
     })
     .from(invoices);
-  return { pending: Number(row?.pending ?? 0), overdue: Number(row?.overdue ?? 0), overdueCount: Number(row?.overdueCount ?? 0), drafts: Number(row?.drafts ?? 0) };
+  return {
+    pending: Number(row?.pending ?? 0),
+    overdue: Number(row?.overdue ?? 0),
+    overdueCount: Number(row?.overdueCount ?? 0),
+    drafts: Number(row?.drafts ?? 0),
+    proformas: Number(row?.proformas ?? 0),
+    proformaCount: Number(row?.proformaCount ?? 0),
+  };
 }
 
 export type ProjectMargin = {

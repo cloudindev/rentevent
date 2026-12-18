@@ -113,6 +113,14 @@ export const saveQuoteShowComponents = tenantAction(z.object({ show: z.boolean()
   return { ok: true };
 });
 
+/** Régimen especial del criterio de caja (RECC): invoices carry the mandatory mention. */
+export const saveCashAccounting = tenantAction(z.object({ on: z.boolean() }), "configuracion", async ({ on }, tx, ctx) => {
+  await tx.update(tenantSettings).set({ cashAccounting: on });
+  await audit(tx, ctx, "tenant", ctx.tenantId, "editar", { criterioDeCaja: on });
+  revalidatePath("/app/configuracion/impuestos");
+  return { ok: true };
+});
+
 // ── API keys & webhooks
 export const createApiKey = tenantAction(z.object({ name: z.string().trim().min(2).max(60) }), "configuracion", async ({ name }, tx, ctx) => {
   await assertApiIncluded(tx);

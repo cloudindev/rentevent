@@ -5,6 +5,7 @@ import { and, asc, auditLog, contactAddresses, contactPersons, contacts, count, 
 import { AuditTrail } from "@/components/app/audit-trail";
 import { NotesPanel } from "@/components/app/notes-panel";
 import { PageBody, PageHeader } from "@/components/app/page-header";
+import { InvoiceStatus } from "@/components/finance/status";
 import { StatusPill } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { can } from "@/lib/permissions";
@@ -94,8 +95,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
                   <ul className="divide-y text-sm">
                     {d.invs.map((i) => (
                       <li key={i.id} className="flex items-center justify-between py-2.5">
-                        <Link href={`/app/ventas/${i.id}`} className="hover:underline">{i.fullNumber ?? "Borrador"} · {formatDate(i.issueDate)}</Link>
-                        <span className="flex items-center gap-3"><span className="tabular">{formatEUR(Number(i.total))}</span><StatusPill tone={i.status === "cobrada" ? "success" : i.status === "vencida" ? "danger" : "neutral"}>{i.status}</StatusPill></span>
+                        <Link href={`/app/ventas/${i.id}`} className="hover:underline">{i.fullNumber ?? i.proformaNumber ?? "Borrador"}{(i.issueDate ?? i.proformaDate) ? ` · ${formatDate((i.issueDate ?? i.proformaDate)!)}` : ""}</Link>
+                        <span className="flex items-center gap-3"><span className="tabular">{formatEUR(Number(i.total))}</span><InvoiceStatus status={i.status} draft={!i.fullNumber} proforma={!i.fullNumber && !!i.proformaNumber} /></span>
                       </li>
                     ))}
                   </ul>

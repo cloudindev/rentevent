@@ -29,6 +29,13 @@
       "when": 1797195897468,
       "tag": "0003_item_discount_quote_components",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797551333446,
+      "tag": "0004_proforma_cash_accounting",
+      "breakpoints": true
     }
   ]
 }

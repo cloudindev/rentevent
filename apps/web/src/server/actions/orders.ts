@@ -354,7 +354,7 @@ export const createQuote = tenantAction(
         validUntil,
         publicToken: randomBytes(18).toString("base64url"),
       })
-      .returning({ id: quotes.id, version: quotes.version });
+      .returning({ id: quotes.id, version: quotes.version, number: quotes.number });
     if (o.status === "borrador") {
       await tx.update(orders).set({ status: "consulta" }).where(eq(orders.id, orderId));
       await syncReservations(tx, orderId);
@@ -386,6 +386,25 @@ export const sendQuote = tenantAction(
     emitEvent(ctx.tenantId, "quote.sent", { id: quoteId, number: q.number, orderId: q.orderId });
     revalidatePath(`/app/pedidos/${q.orderId}`);
     return { url };
+  },
+);
+
+/**
+ * WhatsApp: the user sends it from their own phone (wa.me link opened by the browser).
+ * Returns the text with the public link and marks the version as sent, like an email.
+ */
+export const shareQuote = tenantAction(
+  z.object({ quoteId: z.string().uuid(), phone: z.string().max(40).optional(), message: z.string().max(4000) }),
+  "comercial",
+  async ({ quoteId, phone, message }, tx, ctx) => {
+    const [q] = await tx.select().from(quotes).where(eq(quotes.id, quoteId));
+    if (!q) throw new UserError("Presupuesto no encontrado");
+    const url = `${env.appUrl}/p/presupuesto/${q.publicToken}`;
+    if (q.status !== "aceptado") await tx.update(quotes).set({ status: "enviado", sentAt: new Date() }).where(eq(quotes.id, quoteId));
+    await audit(tx, ctx, "quote", quoteId, "enviar", { whatsapp: phone ?? "" });
+    emitEvent(ctx.tenantId, "quote.sent", { id: quoteId, number: q.number, orderId: q.orderId });
+    revalidatePath(`/app/pedidos/${q.orderId}`);
+    return { url, text: `${message.trim()}\n\nPresupuesto ${q.number}: ${url}` };
   },
 );
 

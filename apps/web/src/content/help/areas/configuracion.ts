@@ -250,8 +250,13 @@ export const area: HelpArea = {
           tip: "El tipo general se aplica por defecto a todas las líneas. Para cambiarlo, edita IVA general % en la pestaña Tarifas.",
         },
         {
+          title: "Indica si aplicas el criterio de caja",
+          text: "Si tu empresa está acogida al **Régimen especial del criterio de caja**, activa el interruptor: las facturas llevarán la mención obligatoria.",
+          tip: "Se solicita a Hacienda con el modelo 036 en diciembre para aplicarlo desde el 1 de enero. Consúltalo con tu asesor: el programa solo añade la mención.",
+        },
+        {
           title: "Consulta las series del año",
-          text: "**Series de facturación** lista cada serie del año en curso con su nombre, tipo y **Próximo número**.",
+          text: "**Series de facturación** lista cada serie del año en curso con su nombre, tipo y **Próximo número**. La serie PF numera las proformas, que no tienen validez fiscal.",
         },
         {
           title: "Gestiona las series",

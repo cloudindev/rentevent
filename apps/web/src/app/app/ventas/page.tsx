@@ -10,6 +10,8 @@ import { FilterBar } from "@/components/finance/filter-bar";
 import { NewInvoiceDialog, NewSeriesDialog } from "@/components/finance/new-invoice-dialog";
 import { InvoiceStatus, Kpi } from "@/components/finance/status";
 import { cn, formatDate, formatEUR } from "@/lib/utils";
+import { daysUntil, deadlineTone, proformaDeadline } from "@/lib/proforma";
+import { todayMadrid } from "@/server/finance/calc";
 import { DEFAULT_PRICING } from "@rentevent/core";
 import { tenantSettings } from "@rentevent/db";
 import { tenantDb } from "@/server/context";
@@ -22,6 +24,7 @@ type SP = { vista?: string; estado?: string; serie?: string; desde?: string; has
 
 const TABS = [
   { key: "facturas", label: "Facturas" },
+  { key: "proformas", label: "Proformas" },
   { key: "anticipos", label: "Anticipos" },
   { key: "rectificativas", label: "Rectificativas" },
   { key: "series", label: "Series" },
@@ -34,7 +37,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     await refreshOverdue(tx);
     const tipo = vista === "anticipos" ? "anticipo" : vista === "rectificativas" ? "rectificativa" : vista === "facturas" ? "normal" : undefined;
     const [rows, series, orders, clients, summary, [st]] = await Promise.all([
-      vista === "series" ? Promise.resolve([]) : listInvoices(tx, { ...sp, tipo }),
+      vista === "series" ? Promise.resolve([]) : listInvoices(tx, vista === "proformas" ? { ...sp, estado: "proforma" } : { ...sp, tipo }),
       listSeries(tx),
       invoiceableOrders(tx),
       clientOptions(tx),
@@ -44,13 +47,14 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     return { rows, series, orders, clients, summary, depositPct: (st?.pricing as { depositPct?: number } | undefined)?.depositPct ?? DEFAULT_PRICING.depositPct };
   }, "finanzas");
 
+  const today = todayMadrid();
   const totals = data.rows.reduce((a, r) => ({ base: a.base + Number(r.subtotal), total: a.total + Number(r.total), pend: a.pend + (r.fullNumber && r.status !== "anulada" ? Number(r.total) - Number(r.paid) : 0) }), { base: 0, total: 0, pend: 0 });
   const year = new Date().getFullYear();
   const exportHref = `/app/ventas/export?desde=${sp.desde ?? `${year}-01-01`}&hasta=${sp.hasta ?? `${year}-12-31`}`;
 
   return (
     <>
-      <PageHeader icon={Receipt} title="Ventas" subtitle="Facturas, anticipos, rectificativas y cobros">
+      <PageHeader icon={Receipt} title="Ventas" subtitle="Facturas, proformas, anticipos, rectificativas y cobros">
         <Button asChild variant="outline" size="sm">
           <a href={exportHref}>
             <Download /> Libro de emitidas
@@ -62,7 +66,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         <div className="grid gap-3 sm:grid-cols-4">
           <Kpi label="Pendiente de cobro" value={formatEUR(data.summary.pending)} />
           <Kpi label="Vencido" value={formatEUR(data.summary.overdue)} tone={data.summary.overdue > 0 ? "danger" : undefined} hint={`${data.summary.overdueCount} factura${data.summary.overdueCount === 1 ? "" : "s"}`} />
-          <Kpi label="Borradores" value={String(data.summary.drafts)} hint="Sin número asignado" />
+          <Kpi label="Proformas sin facturar" value={formatEUR(data.summary.proformas)} hint={`${data.summary.proformaCount} proforma${data.summary.proformaCount === 1 ? "" : "s"} · ${data.summary.drafts} borrador${data.summary.drafts === 1 ? "" : "es"}`} />
           <Kpi label="Base en la vista" value={formatEUR(totals.base)} hint={`${data.rows.length} documentos`} />
         </div>
 
@@ -123,6 +127,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   label: "Estado",
                   options: [
                     { value: "borrador", label: "Borrador" },
+                    { value: "proforma", label: "Proforma" },
                     { value: "emitida", label: "Emitida" },
                     { value: "vencida", label: "Vencida" },
                     { value: "cobrada", label: "Cobrada" },
@@ -137,8 +142,14 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             {data.rows.length === 0 ? (
               <EmptyState
                 icon={Receipt}
-                title={vista === "anticipos" ? "Sin anticipos" : vista === "rectificativas" ? "Sin rectificativas" : "Sin facturas"}
-                description={vista === "facturas" ? "Crea una factura desde un pedido confirmado o en blanco." : "Cambia los filtros o crea una desde un pedido."}
+                title={vista === "anticipos" ? "Sin anticipos" : vista === "rectificativas" ? "Sin rectificativas" : vista === "proformas" ? "Sin proformas pendientes" : "Sin facturas"}
+                description={
+                  vista === "facturas"
+                    ? "Crea una factura desde un pedido confirmado o en blanco."
+                    : vista === "proformas"
+                      ? "Crea una factura desde un pedido y pulsa «Generar proforma» para pedir el pago al cliente. Al cobrarla se convierte en factura."
+                      : "Cambia los filtros o crea una desde un pedido."
+                }
               />
             ) : (
               <Table>
@@ -157,24 +168,32 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 </THead>
                 <TBody>
                   {data.rows.map((r) => {
+                    const proforma = !r.fullNumber && !!r.proformaNumber;
                     const pending = r.fullNumber && r.status !== "anulada" ? Number(r.total) - Number(r.paid) : 0;
+                    const dl = proforma ? proformaDeadline({ kind: r.kind, serviceEnd: r.serviceEnd, proformaDate: r.proformaDate, clientTaxId: r.clientTaxId }) : null;
+                    const dlDays = dl?.date ? daysUntil(dl.date, today) : null;
                     return (
                       <TR key={r.id} className="relative">
                         <TD className="whitespace-nowrap font-medium">
                           <Link href={`/app/ventas/${r.id}`} className="after:absolute after:inset-0">
-                            {r.fullNumber ?? <span className="text-muted-foreground">Borrador</span>}
+                            {r.fullNumber ?? r.proformaNumber ?? <span className="text-muted-foreground">Borrador</span>}
                           </Link>
-                          {r.kind !== "normal" && vista === "facturas" && <Badge className="ml-2">{INVOICE_KIND_LABELS[r.kind]}</Badge>}
+                          {r.kind !== "normal" && (vista === "facturas" || vista === "proformas") && <Badge className="ml-2">{INVOICE_KIND_LABELS[r.kind]}</Badge>}
                         </TD>
-                        <TD className="tabular whitespace-nowrap">{r.issueDate ? formatDate(r.issueDate) : "—"}</TD>
+                        <TD className="tabular whitespace-nowrap">{(r.issueDate ?? r.proformaDate) ? formatDate((r.issueDate ?? r.proformaDate)!) : "—"}</TD>
                         <TD className="max-w-56 truncate">{r.clientName ?? "—"}</TD>
                         <TD className="tabular text-muted-foreground">{r.orderNumber ?? "—"}</TD>
-                        <TD className={cn("tabular whitespace-nowrap", r.status === "vencida" && "text-danger")}>{r.dueDate ? formatDate(r.dueDate) : "—"}</TD>
+                        <TD className={cn("tabular whitespace-nowrap", (r.status === "vencida" || (proforma && r.dueDate && r.dueDate < today)) && "text-danger")}>{r.dueDate ? formatDate(r.dueDate) : "—"}</TD>
                         <TD className="text-right tabular">{formatEUR(Number(r.subtotal))}</TD>
                         <TD className="text-right tabular font-medium">{formatEUR(Number(r.total))}</TD>
-                        <TD className="text-right tabular">{pending > 0.005 ? formatEUR(pending) : "—"}</TD>
+                        <TD className="text-right tabular">{pending > 0.005 ? formatEUR(pending) : proforma ? <span className="text-muted-foreground">{formatEUR(Number(r.total))}</span> : "—"}</TD>
                         <TD>
-                          <InvoiceStatus status={r.status} draft={!r.fullNumber} />
+                          <InvoiceStatus status={r.status} draft={!r.fullNumber} proforma={proforma} overdue={proforma && !!r.dueDate && r.dueDate < today} />
+                          {dl?.date && dlDays != null && (
+                            <p className={cn("mt-0.5 whitespace-nowrap text-xs", deadlineTone(dlDays) === "danger" ? "text-danger" : deadlineTone(dlDays) === "warning" ? "text-warning" : "text-muted-foreground")}>
+                              {dlDays < 0 ? `Facturar ya (plazo ${formatDate(dl.date)})` : `Facturar antes del ${formatDate(dl.date)}`}
+                            </p>
+                          )}
                         </TD>
                       </TR>
                     );

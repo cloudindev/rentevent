@@ -3,15 +3,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Ban, Copy, ExternalLink, FileText, Receipt, Send, Warehouse } from "lucide-react";
+import { SendDialog, type SendRequest, type SendResult } from "@/components/app/send-dialog";
 import { toast } from "sonner";
 import { StatusPill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, Input, Textarea } from "@/components/ui/input";
 import { formatDate, formatEUR } from "@/lib/utils";
 import type { TentViewerApi } from "@/components/tent3d";
 import type { OrderWorkspaceData } from "@/server/orders";
-import { createQuote, duplicateOrder, rejectQuote, sendQuote } from "@/server/actions/orders";
+import { createQuote, duplicateOrder, rejectQuote, sendQuote, shareQuote } from "@/server/actions/orders";
 import { createInvoiceFromOrderAction } from "@/server/actions/finance";
 
 const QUOTE_STATUS: Record<string, { label: string; tone: "neutral" | "info" | "success" | "danger" }> = {
@@ -30,44 +29,86 @@ async function blobToDataUrl(b: Blob): Promise<string> {
   });
 }
 
-export function QuotePanel({ orderId, quotes, clientEmail, canEdit, canInvoice, dirty, viewerApi, hasTent, depositPct }: { depositPct: number; orderId: string; quotes: OrderWorkspaceData["quotes"]; clientEmail: string | null; canEdit: boolean; canInvoice: boolean; dirty: boolean; viewerApi: React.RefObject<TentViewerApi | null>; hasTent: boolean }) {
+const QUOTE_MESSAGE = "Hola,\n\nTe enviamos el presupuesto. En el enlace puedes ver la carpa en 3D y aceptarlo con tu firma.\n\nUn saludo.";
+
+export function QuotePanel({ orderId, quotes, clientEmail, clientPhone, canEdit, canInvoice, dirty, viewerApi, hasTent, depositPct }: { depositPct: number; orderId: string; quotes: OrderWorkspaceData["quotes"]; clientEmail: string | null; clientPhone: string | null; canEdit: boolean; canInvoice: boolean; dirty: boolean; viewerApi: React.RefObject<TentViewerApi | null>; hasTent: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [send, setSend] = useState<{ id: string; number: string } | null>(null);
-  const [to, setTo] = useState(clientEmail ?? "");
-  const [msg, setMsg] = useState("Hola,\n\nTe enviamos el presupuesto. En el enlace puedes ver la carpa en 3D y aceptarlo con tu firma.\n\nUn saludo.");
+  // an existing version to send, or "nuevo": generate a new version and send it
+  const [send, setSend] = useState<{ id: string; number: string } | "nuevo" | null>(null);
+
+  /** Creates a new version (with the 3D image when the configurator is open). */
+  const makeQuote = async (): Promise<{ ok: true; id: string; number: string; version: number } | { ok: false; error: string }> => {
+    if (dirty) return { ok: false, error: "Espera a que se guarden los cambios" };
+    let png: string | null = null;
+    if (hasTent && viewerApi.current) {
+      try {
+        png = await blobToDataUrl(await viewerApi.current.toPNG());
+      } catch {
+        png = null;
+      }
+    }
+    const r = await createQuote({ orderId, imagePng: png });
+    return r.ok ? { ok: true, id: r.data.id, number: r.data.number, version: r.data.version } : { ok: false, error: r.error };
+  };
 
   const generate = () =>
     start(async () => {
-      if (dirty) {
-        toast.message("Espera a que se guarden los cambios");
-        return;
-      }
-      let png: string | null = null;
-      if (hasTent && viewerApi.current) {
-        try {
-          png = await blobToDataUrl(await viewerApi.current.toPNG());
-        } catch {
-          png = null;
-        }
-      }
-      const r = await createQuote({ orderId, imagePng: png });
+      const r = await makeQuote();
       if (!r.ok) {
         toast.error(r.error);
         return;
       }
-      toast.success(`Presupuesto versión ${r.data.version} creado`);
+      toast.success(`Presupuesto versión ${r.version} creado`);
       router.refresh();
     });
 
+  /** Email and/or WhatsApp for one version; with "nuevo", the version is generated first. */
+  const deliver = async (req: SendRequest): Promise<SendResult> => {
+    let quote: { id: string; number: string };
+    if (send === "nuevo") {
+      const r = await makeQuote();
+      if (!r.ok) return r;
+      quote = r;
+    } else if (send) quote = send;
+    else return { ok: false, error: "Elige un presupuesto" };
+    const sent: string[] = [];
+    if (req.email) {
+      const r = await sendQuote({ quoteId: quote.id, to: req.email, message: req.message });
+      if (!r.ok) {
+        router.refresh();
+        return { ok: false, error: r.fieldErrors?.to ?? r.error };
+      }
+      sent.push("correo");
+    }
+    let whatsappText: string | undefined;
+    if (req.whatsapp) {
+      const r = await shareQuote({ quoteId: quote.id, phone: req.phone ?? undefined, message: req.message });
+      if (!r.ok) {
+        router.refresh();
+        return { ok: false, error: r.error };
+      }
+      whatsappText = r.data.text;
+      sent.push("WhatsApp");
+    }
+    toast.success(`Presupuesto ${quote.number} ${send === "nuevo" ? "generado y " : ""}enviado por ${sent.join(" y ")}`);
+    router.refresh();
+    return { ok: true, whatsappText };
+  };
+
   return (
     <section className="rounded-xl border bg-card p-4">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Presupuestos</h3>
         {canEdit && (
-          <Button size="sm" onClick={generate} disabled={pending}>
-            <FileText /> Generar
-          </Button>
+          <div className="flex flex-wrap gap-1">
+            <Button size="sm" variant="outline" onClick={generate} disabled={pending} title="Crea una versión nueva sin enviarla">
+              <FileText /> Generar
+            </Button>
+            <Button size="sm" onClick={() => (dirty ? toast.message("Espera a que se guarden los cambios") : setSend("nuevo"))} disabled={pending} title="Crea una versión nueva y la envía por correo y/o WhatsApp">
+              <Send /> Generar y enviar
+            </Button>
+          </div>
         )}
       </div>
       {hasTent && canEdit && <p className="mb-2 text-xs text-muted-foreground">Abre el configurador antes de generar para incluir la imagen 3D.</p>}
@@ -115,21 +156,18 @@ export function QuotePanel({ orderId, quotes, clientEmail, canEdit, canInvoice, 
         <Button asChild size="sm" variant="ghost"><Link href={`/app/almacen?pedido=${orderId}`}><Warehouse /> Lista de carga</Link></Button>
         {canEdit && <Button size="sm" variant="ghost" disabled={pending} onClick={() => start(async () => { const r = await duplicateOrder({ orderId }); if (r.ok) router.push(`/app/pedidos/${r.data.id}`); else toast.error(r.error); })}><Copy /> Duplicar</Button>}
       </div>
-      <Dialog open={!!send} onOpenChange={(o) => !o && setSend(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Enviar presupuesto {send?.number}</DialogTitle>
-            <DialogDescription>El cliente recibirá un enlace para ver el presupuesto, la carpa en 3D y aceptarlo con firma.</DialogDescription>
-          </DialogHeader>
-          <Field label="Para" htmlFor="q-to"><Input id="q-to" type="email" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-          <Field label="Mensaje" htmlFor="q-msg"><Textarea id="q-msg" rows={6} value={msg} onChange={(e) => setMsg(e.target.value)} /></Field>
-          <DialogFooter>
-            <Button disabled={pending || !to} onClick={() => start(async () => { const r = await sendQuote({ quoteId: send!.id, to, message: msg }); if (!r.ok) { toast.error(r.fieldErrors?.to ?? r.error); return; } toast.success("Presupuesto enviado"); setSend(null); router.refresh(); })}>
-              <Send /> Enviar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SendDialog
+        open={!!send}
+        onOpenChange={(o) => !o && setSend(null)}
+        title={send === "nuevo" ? "Generar y enviar presupuesto" : `Enviar presupuesto ${send?.number ?? ""}`}
+        description={send === "nuevo" ? "Se crea una versión nueva con el pedido tal como está y se envía al cliente con el enlace para ver la carpa en 3D y aceptarlo con firma." : "El cliente recibirá un enlace para ver el presupuesto, la carpa en 3D y aceptarlo con firma."}
+        email={clientEmail}
+        phone={clientPhone}
+        defaultMessage={QUOTE_MESSAGE}
+        messageHint="Se añade el enlace al presupuesto."
+        submitLabel={send === "nuevo" ? "Generar y enviar" : "Enviar"}
+        onSend={deliver}
+      />
     </section>
   );
 }

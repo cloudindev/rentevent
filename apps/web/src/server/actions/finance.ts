@@ -1,19 +1,23 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { and, bankAccounts, bankMovements, eq, invoiceSeries, invoices, purchases, subrentals, tenantSettings } from "@rentevent/db";
+import { and, bankAccounts, bankMovements, eq, invoiceSeries, invoices, purchases, subrentals, tenantSettings, type Tx } from "@rentevent/db";
 import { sendEmail, emailLayout, escapeHtml } from "@/lib/adapters/email";
 import { tenantAction, UserError, zOptText } from "../action";
 import { audit } from "../audit";
 import { parseBankCsv, todayMadrid } from "../finance/calc";
 import { submitEInvoice } from "../finance/einvoice";
+import { env } from "@/lib/env";
 import {
   createBlankInvoice,
   createInvoiceFromOrder,
   createRectification,
   deleteDraftInvoice,
+  ensurePublicToken,
   issueInvoice,
+  issueProforma,
   registerPayment,
+  reopenProforma,
   updateDraftInvoice,
   type ClientSnapshot,
 } from "../finance/invoicing";
@@ -82,6 +86,18 @@ export const issueInvoiceAction = tenantAction(z.object({ invoiceId: z.string().
   return { fullNumber: inv.fullNumber };
 });
 
+export const issueProformaAction = tenantAction(z.object({ invoiceId: z.string().uuid() }), "finanzas", async (input, tx, ctx) => {
+  const inv = await issueProforma(tx, ctx, input.invoiceId);
+  refresh(inv.id);
+  return { proformaNumber: inv.proformaNumber };
+});
+
+export const reopenProformaAction = tenantAction(z.object({ invoiceId: z.string().uuid() }), "finanzas", async (input, tx, ctx) => {
+  await reopenProforma(tx, ctx, input.invoiceId);
+  refresh(input.invoiceId);
+  return null;
+});
+
 export const registerPaymentAction = tenantAction(
   z.object({
     invoiceId: z.string().uuid(),
@@ -94,9 +110,17 @@ export const registerPaymentAction = tenantAction(
   }),
   "finanzas",
   async (input, tx, ctx) => {
+    // collecting a pro forma issues its invoice first (the cobro is registered against the invoice)
+    const [inv] = await tx.select({ fullNumber: invoices.fullNumber, proformaNumber: invoices.proformaNumber }).from(invoices).where(eq(invoices.id, input.invoiceId));
+    let issued: string | null = null;
+    if (inv && !inv.fullNumber && inv.proformaNumber) {
+      const done = await issueInvoice(tx, ctx, input.invoiceId);
+      await submitEInvoice(tx, done.id);
+      issued = done.fullNumber;
+    }
     await registerPayment(tx, ctx, input);
     refresh(input.invoiceId);
-    return null;
+    return { issued };
   },
 );
 
@@ -110,26 +134,60 @@ export const createRectificationAction = tenantAction(
   },
 );
 
+/** "factura F2026-0001", "factura proforma PF2026-0003"… and the client's name, for messages. */
+async function documentInfo(tx: Tx, invoiceId: string) {
+  const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
+  if (!inv) throw new UserError("Factura no encontrada");
+  const proforma = !inv.fullNumber && !!inv.proformaNumber;
+  if (!inv.fullNumber && !proforma) throw new UserError("Emite la factura o la proforma antes de enviarla");
+  const number = (inv.fullNumber ?? inv.proformaNumber)!;
+  const kindLabel = proforma ? (inv.kind === "anticipo" ? "factura proforma de anticipo" : "factura proforma") : inv.kind === "rectificativa" ? "factura rectificativa" : inv.kind === "anticipo" ? "factura de anticipo" : "factura";
+  const client = inv.clientSnapshot as ClientSnapshot | null;
+  const eur = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" }).format(Number(inv.total));
+  const due = inv.dueDate ? new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${inv.dueDate}T00:00:00Z`)) : null;
+  const detail = proforma ? ` por importe de ${eur}${due ? `, con vencimiento el ${due}` : ""}` : "";
+  return { inv, proforma, number, kindLabel, detail, clientName: client?.name ?? null };
+}
+
 export const sendInvoiceEmailAction = tenantAction(
   z.object({ invoiceId: z.string().uuid(), to: z.string().trim().email("Correo no válido"), message: zOptText(2000) }),
   "finanzas",
   async (input, tx, ctx) => {
-    const [inv] = await tx.select().from(invoices).where(eq(invoices.id, input.invoiceId));
-    if (!inv?.fullNumber) throw new UserError("Emite la factura antes de enviarla");
-    const pdf = await renderInvoicePdf(tx, inv.id, ctx.tenantName);
+    const d = await documentInfo(tx, input.invoiceId);
+    const pdf = await renderInvoicePdf(tx, d.inv.id, ctx.tenantName);
     const [settings] = await tx.select({ legalName: tenantSettings.legalName }).from(tenantSettings);
     const company = settings?.legalName || ctx.tenantName;
-    const client = inv.clientSnapshot as ClientSnapshot | null;
-    const body = input.message?.trim() || `Hola${client?.name ? ` ${client.name}` : ""},\n\nAdjuntamos la factura ${inv.fullNumber}.\n\nUn saludo,\n${company}`;
+    const title = `${d.kindLabel.charAt(0).toUpperCase()}${d.kindLabel.slice(1)} ${d.number}`;
+    const body = input.message?.trim() || `Hola${d.clientName ? ` ${d.clientName}` : ""},\n\nAdjuntamos la ${d.kindLabel} ${d.number}${d.detail}.\n\nUn saludo,\n${company}`;
     const r = await sendEmail({
       to: input.to,
-      subject: `Factura ${inv.fullNumber} · ${company}`,
-      html: emailLayout({ title: `Factura ${inv.fullNumber}`, body: `<p>${escapeHtml(body).replace(/\n/g, "<br/>")}</p>`, footer: company }),
+      subject: `${title} · ${company}`,
+      html: emailLayout({ title, body: `<p>${escapeHtml(body).replace(/\n/g, "<br/>")}</p>`, footer: company }),
       text: body,
       attachments: pdf ? [{ filename: pdf.fileName, content: pdf.buffer, contentType: "application/pdf" }] : undefined,
     });
-    await audit(tx, ctx, "invoice", inv.id, "enviar", { a: input.to, modo: r.mode });
+    await audit(tx, ctx, "invoice", d.inv.id, "enviar", { a: input.to, modo: r.mode });
     return { mode: r.mode };
+  },
+);
+
+/**
+ * WhatsApp: the user sends it from their own phone (wa.me link opened by the browser).
+ * Returns the text to send, with the link to the PDF, and logs the delivery.
+ */
+export const shareInvoiceAction = tenantAction(
+  z.object({ invoiceId: z.string().uuid(), phone: zOptText(40), message: zOptText(2000) }),
+  "finanzas",
+  async (input, tx, ctx) => {
+    const d = await documentInfo(tx, input.invoiceId);
+    const url = `${env.appUrl}/p/factura/${await ensurePublicToken(tx, d.inv.id)}`;
+    const [settings] = await tx.select({ legalName: tenantSettings.legalName }).from(tenantSettings);
+    const company = settings?.legalName || ctx.tenantName;
+    const text = input.message?.trim()
+      ? `${input.message.trim()}\n\n${url}`
+      : `Hola${d.clientName ? ` ${d.clientName}` : ""}, te enviamos la ${d.kindLabel} ${d.number}${d.detail}:\n${url}\n\nUn saludo,\n${company}`;
+    await audit(tx, ctx, "invoice", d.inv.id, "enviar", { whatsapp: input.phone ?? "" });
+    return { url, text };
   },
 );
 

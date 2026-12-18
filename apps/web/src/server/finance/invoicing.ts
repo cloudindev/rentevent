@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import {
   and,
   asc,
@@ -45,9 +46,14 @@ export const INVOICE_STATUS_LABELS: Record<string, string> = {
   vencida: "Vencida",
   anulada: "Anulada",
 };
-export const INVOICE_KIND_LABELS: Record<string, string> = { normal: "Factura", anticipo: "Anticipo", rectificativa: "Rectificativa" };
-export const SERIES_CODE: Record<InvoiceKind, string> = { normal: "F", anticipo: "A", rectificativa: "R" };
-const SERIES_NAME: Record<InvoiceKind, string> = { normal: "Facturas", anticipo: "Anticipos", rectificativa: "Rectificativas" };
+export const INVOICE_KIND_LABELS: Record<string, string> = { normal: "Factura", anticipo: "Anticipo", rectificativa: "Rectificativa", proforma: "Proforma" };
+/** Series kinds: the three fiscal ones plus the pro forma numbering (PF), which has no fiscal value. */
+export type SeriesKind = InvoiceKind | "proforma";
+export const SERIES_CODE: Record<SeriesKind, string> = { normal: "F", anticipo: "A", rectificativa: "R", proforma: "PF" };
+const SERIES_NAME: Record<SeriesKind, string> = { normal: "Facturas", anticipo: "Anticipos", rectificativa: "Rectificativas", proforma: "Proformas" };
+
+/** Secret of the client-facing PDF link. */
+export const newPublicToken = () => randomBytes(18).toString("base64url");
 
 export type ClientSnapshot = { name: string; legalName: string | null; taxId: string | null; email: string | null; address: string | null };
 
@@ -166,6 +172,7 @@ async function draftOrThrow(tx: Tx, invoiceId: string) {
   const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!inv) throw new UserError("Factura no encontrada");
   if (inv.fullNumber) throw new UserError("Una factura emitida no se puede modificar: emite una rectificativa");
+  if (inv.proformaNumber) throw new UserError("La proforma ya está emitida: pulsa «Modificar» para editarla");
   return inv;
 }
 
@@ -200,7 +207,9 @@ export async function updateDraftInvoice(
 }
 
 export async function deleteDraftInvoice(tx: Tx, ctx: Ctx, invoiceId: string) {
-  const inv = await draftOrThrow(tx, invoiceId);
+  const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
+  if (!inv) throw new UserError("Factura no encontrada");
+  if (inv.fullNumber) throw new UserError("Una factura emitida no se puede borrar: emite una rectificativa");
   await tx.delete(invoices).where(eq(invoices.id, inv.id));
   await audit(tx, ctx, "invoice", inv.id, "borrar");
 }
@@ -210,7 +219,7 @@ export async function deleteDraftInvoice(tx: Tx, ctx: Ctx, invoiceId: string) {
  * carry a chosen series (`seriesId`); if it belongs to another year, the same
  * code is used for the issue year. Without one, the default F / A / R series.
  */
-async function lockSeries(tx: Tx, kind: InvoiceKind, year: number, seriesId?: string | null) {
+async function lockSeries(tx: Tx, kind: SeriesKind, year: number, seriesId?: string | null) {
   let code = SERIES_CODE[kind];
   let name = SERIES_NAME[kind];
   if (seriesId) {
@@ -233,9 +242,77 @@ async function lockSeries(tx: Tx, kind: InvoiceKind, year: number, seriesId?: st
   return s!;
 }
 
+async function clientTermsDays(tx: Tx, clientId: string | null) {
+  if (!clientId) return 30;
+  const [c] = await tx.select({ t: contacts.paymentTermsDays }).from(contacts).where(eq(contacts.id, clientId));
+  return c?.t ?? 30;
+}
+
+/**
+ * Issues a draft as a pro forma: next number of the PF series, today's date and the due date
+ * counted from today (client's payment terms) unless the draft carries one. It is a payment
+ * request with no fiscal value: no Verifactu record, and the invoice is issued later from it.
+ */
+export async function issueProforma(tx: Tx, ctx: Ctx, invoiceId: string) {
+  const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for("update");
+  if (!inv) throw new UserError("Factura no encontrada");
+  if (inv.fullNumber) throw new UserError("La factura ya está emitida");
+  if (inv.proformaNumber) throw new UserError("La proforma ya está emitida");
+  if (inv.kind === "rectificativa") throw new UserError("Una rectificativa no lleva proforma");
+  const lines = parseLines(inv.lines);
+  if (lines.length === 0 || lines.every((l) => l.quantity === 0)) throw new UserError("La proforma no tiene líneas");
+  if (lines.some((l) => !l.description.trim())) throw new UserError("Todas las líneas necesitan descripción");
+  if (!inv.clientId) throw new UserError("Selecciona un cliente antes de emitir la proforma");
+  const today = todayMadrid();
+  const year = Number(today.slice(0, 4));
+  const series = await lockSeries(tx, "proforma", year);
+  const number = series.nextNumber;
+  await tx.update(invoiceSeries).set({ nextNumber: number + 1 }).where(eq(invoiceSeries.id, series.id));
+  const proformaNumber = formatFullNumber(series.code, year, number);
+  const totals = invoiceTotals(lines);
+  const [updated] = await tx
+    .update(invoices)
+    .set({
+      proformaNumber,
+      proformaDate: today,
+      dueDate: inv.dueDate ?? addDaysIso(today, await clientTermsDays(tx, inv.clientId)),
+      clientSnapshot: await clientSnapshot(tx, inv.clientId),
+      subtotal: totals.subtotal,
+      vat: totals.vat,
+      total: totals.total,
+      publicToken: inv.publicToken ?? newPublicToken(),
+      updatedAt: new Date(),
+    })
+    .where(eq(invoices.id, inv.id))
+    .returning();
+  await audit(tx, ctx, "invoice", inv.id, "estado", { proforma: proformaNumber });
+  return updated!;
+}
+
+/** Back to an editable draft: the pro forma number is dropped (it has no fiscal value) and the due date is recomputed on the next issue. */
+export async function reopenProforma(tx: Tx, ctx: Ctx, invoiceId: string) {
+  const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for("update");
+  if (!inv) throw new UserError("Factura no encontrada");
+  if (inv.fullNumber) throw new UserError("La factura ya está emitida");
+  if (!inv.proformaNumber) throw new UserError("No es una proforma");
+  await tx.update(invoices).set({ proformaNumber: null, proformaDate: null, dueDate: null, updatedAt: new Date() }).where(eq(invoices.id, inv.id));
+  await audit(tx, ctx, "invoice", inv.id, "estado", { proformaAnulada: inv.proformaNumber });
+}
+
+/** Public token for the client-facing link, created on first use (invoices issued before links existed). */
+export async function ensurePublicToken(tx: Tx, invoiceId: string): Promise<string> {
+  const [inv] = await tx.select({ token: invoices.publicToken }).from(invoices).where(eq(invoices.id, invoiceId));
+  if (!inv) throw new UserError("Factura no encontrada");
+  if (inv.token) return inv.token;
+  const token = newPublicToken();
+  await tx.update(invoices).set({ publicToken: token }).where(eq(invoices.id, invoiceId));
+  return token;
+}
+
 /**
  * Issues a draft: assigns the next number of its series atomically, fixes the
  * issue date, computes the chained Verifactu fingerprint. Immutable afterwards.
+ * Issuing a pro forma keeps its due date, counted from the pro forma.
  */
 export async function issueInvoice(tx: Tx, ctx: Ctx, invoiceId: string) {
   const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for("update");
@@ -267,11 +344,7 @@ export async function issueInvoice(tx: Tx, ctx: Ctx, invoiceId: string) {
   const prev = tail.rows[0] ? { recordHash: tail.rows[0].record_hash } : undefined;
   const totals = invoiceTotals(lines);
   const recordHash = verifactuHash({ taxId: settings?.taxId ?? "", fullNumber, issueDate: today, total: totals.total, previousHash: prev?.recordHash ?? null });
-  let terms = 30;
-  if (inv.clientId) {
-    const [c] = await tx.select({ t: contacts.paymentTermsDays }).from(contacts).where(eq(contacts.id, inv.clientId));
-    terms = c?.t ?? 30;
-  }
+  const terms = await clientTermsDays(tx, inv.clientId);
   const [updated] = await tx
     .update(invoices)
     .set({
@@ -287,6 +360,7 @@ export async function issueInvoice(tx: Tx, ctx: Ctx, invoiceId: string) {
       total: totals.total,
       recordHash,
       previousHash: prev?.recordHash ?? null,
+      publicToken: inv.publicToken ?? newPublicToken(),
       updatedAt: new Date(),
     })
     .where(eq(invoices.id, inv.id))

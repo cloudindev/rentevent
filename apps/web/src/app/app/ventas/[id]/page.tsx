@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Receipt, ShieldCheck } from "lucide-react";
+import { CalendarClock, Receipt, ShieldCheck } from "lucide-react";
 import { asc, contacts, eq, invoiceSeries } from "@rentevent/db";
 import { PageBody, PageHeader } from "@/components/app/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +10,10 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { InvoiceActions } from "@/components/finance/invoice-actions";
 import { InvoiceEditor, Totals } from "@/components/finance/invoice-editor";
 import { InvoiceStatus, PAYMENT_METHODS } from "@/components/finance/status";
-import { formatDate, formatEUR, formatNumber } from "@/lib/utils";
+import { cn, formatDate, formatEUR, formatNumber } from "@/lib/utils";
+import { daysUntil, deadlineTone, proformaDeadline } from "@/lib/proforma";
+import { todayMadrid } from "@/server/finance/calc";
+import { clientWhatsAppPhone } from "@/server/contact-phone";
 import { tenantDb } from "@/server/context";
 import { invoiceTotals, lineNet } from "@/server/finance/calc";
 import { INVOICE_KIND_LABELS, SERIES_CODE, clientSnapshot, parseLines, type ClientSnapshot, type InvoiceKind } from "@/server/finance/invoicing";
@@ -25,8 +28,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const data = await tenantDb(async (tx) => {
     const d = await invoiceDetail(tx, id);
     if (!d) return null;
-    const draft = !d.inv.fullNumber;
-    const [clients, accounts, email, liveClient, series, pricing] = await Promise.all([
+    const draft = !d.inv.fullNumber && !d.inv.proformaNumber;
+    const [clients, accounts, email, liveClient, series, pricing, phone] = await Promise.all([
       clientOptions(tx),
       bankAccountOptions(tx),
       d.inv.clientId ? tx.select({ email: contacts.email }).from(contacts).where(eq(contacts.id, d.inv.clientId)).then((r) => r[0]?.email ?? null) : null,
@@ -39,15 +42,21 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             .orderBy(asc(invoiceSeries.code))
         : [],
       draft ? tenantPricing(tx).then((p) => p.pricing.vatRate) : 21,
+      clientWhatsAppPhone(tx, d.inv.clientId),
     ]);
-    return { ...d, clients, accounts, email, liveClient, series, generalVat: pricing };
+    return { ...d, clients, accounts, email, liveClient, series, generalVat: pricing, phone };
   }, "finanzas");
   if (!data) notFound();
   const { inv } = data;
   const lines = parseLines(inv.lines);
   const totals = invoiceTotals(lines);
-  const draft = !inv.fullNumber;
+  // a pro forma is no longer editable (it was sent as is); "Modificar" turns it back into a draft
+  const proforma = !inv.fullNumber && !!inv.proformaNumber;
+  const draft = !inv.fullNumber && !proforma;
   const client = (inv.clientSnapshot as ClientSnapshot | null) ?? data.liveClient;
+  const today = todayMadrid();
+  const deadline = proforma ? proformaDeadline({ kind: inv.kind, serviceEnd: data.order?.serviceEnd ?? null, proformaDate: inv.proformaDate, clientTaxId: client?.taxId ?? null }) : null;
+  const deadlineDays = deadline?.date ? daysUntil(deadline.date, today) : null;
   // custom series of this kind, one entry per code (the issue year's series is used when it is emitted)
   const defaultCode = SERIES_CODE[inv.kind as InvoiceKind];
   const year = new Date().getFullYear();
@@ -58,20 +67,64 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     if (s.id === inv.seriesId || !prev || (prev.id !== inv.seriesId && Math.abs(s.year - year) < Math.abs(prev.year - year))) byCode.set(s.code, s);
   }
   const pickableSeries = [...byCode.values()];
-  const title = `${INVOICE_KIND_LABELS[inv.kind] ?? "Factura"} ${inv.fullNumber ?? "· borrador"}`;
+  const title = proforma ? `${inv.kind === "anticipo" ? "Proforma de anticipo" : "Proforma"} ${inv.proformaNumber}` : `${INVOICE_KIND_LABELS[inv.kind] ?? "Factura"} ${inv.fullNumber ?? "· borrador"}`;
 
   return (
     <>
       <PageHeader icon={Receipt} back={{ href: "/app/ventas", label: "Ventas" }} title={title}>
-        <InvoiceStatus status={inv.status} draft={draft} />
+        <InvoiceStatus status={inv.status} draft={!inv.fullNumber} proforma={proforma} overdue={proforma && !!inv.dueDate && inv.dueDate < today} />
         <InvoiceActions
-          invoice={{ id: inv.id, fullNumber: inv.fullNumber, status: inv.status, kind: inv.kind, total: Number(inv.total), paid: Number(inv.paid), clientEmail: client?.email ?? data.email, rectified: data.rectifiedBy.length > 0 }}
+          invoice={{
+            id: inv.id,
+            fullNumber: inv.fullNumber,
+            proformaNumber: inv.proformaNumber,
+            status: inv.status,
+            kind: inv.kind,
+            total: Number(inv.total),
+            paid: Number(inv.paid),
+            clientEmail: client?.email ?? data.email,
+            clientPhone: data.phone,
+            rectified: data.rectifiedBy.length > 0,
+          }}
           accounts={data.accounts}
         />
       </PageHeader>
       <PageBody className="max-w-6xl">
         <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
           <div className="space-y-5">
+            {deadline && (
+              <div
+                className={cn(
+                  "flex gap-3 rounded-xl border px-4 py-3 text-sm",
+                  deadlineDays != null && deadlineTone(deadlineDays) === "danger" ? "border-danger/30 bg-danger-bg text-danger" : deadlineDays != null && deadlineTone(deadlineDays) === "warning" ? "border-warning/30 bg-warning-bg text-warning" : "bg-subtle",
+                )}
+              >
+                <CalendarClock className="mt-0.5 size-4 shrink-0" />
+                <div className="space-y-1">
+                  {deadline.rule === "anticipo" ? (
+                    <p>
+                      <span className="font-medium">Un anticipo se factura al cobrarlo.</span> Registra el cobro y se emitirá la factura de anticipo con la fecha de ese día.
+                    </p>
+                  ) : (
+                    <>
+                      <p className="font-medium">
+                        {deadlineDays! < 0
+                          ? `El plazo legal para emitir la factura terminó el ${formatDate(deadline.date)}: emítela ya.`
+                          : deadlineDays === 0
+                            ? "Hoy es el último día para emitir la factura."
+                            : `Emite la factura antes del ${formatDate(deadline.date)} (${deadlineDays} día${deadlineDays === 1 ? "" : "s"}), aunque no se haya cobrado.`}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {deadline.rule === "empresa"
+                          ? `Cliente empresa u organismo: la factura se emite antes del día 16 del mes siguiente al servicio (${formatDate(deadline.serviceDate)}).`
+                          : `Cliente particular o sin NIF de empresa: la factura se emite en el momento del servicio (${formatDate(deadline.serviceDate)}).`}{" "}
+                        La proforma no retrasa el IVA, que se devenga con el servicio.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
             {draft ? (
               <Card>
                 <CardHeader>
@@ -121,7 +174,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               </>
             )}
 
-            {!draft && (
+            {inv.fullNumber && (
               <Card>
                 <CardHeader>
                   <CardTitle>Cobros</CardTitle>
@@ -159,13 +212,21 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <p className="text-xs text-muted-foreground">Fecha</p>
-                    <p className="tabular">{inv.issueDate ? formatDate(inv.issueDate) : "—"}</p>
+                    <p className="tabular">{(proforma ? inv.proformaDate : inv.issueDate) ? formatDate((proforma ? inv.proformaDate : inv.issueDate)!) : "—"}</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Vencimiento</p>
                     <p className="tabular">{inv.dueDate ? formatDate(inv.dueDate) : "—"}</p>
                   </div>
                 </div>
+                {inv.fullNumber && inv.proformaNumber && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Proforma</p>
+                    <p className="tabular">
+                      {inv.proformaNumber} · {inv.proformaDate ? formatDate(inv.proformaDate) : ""}
+                    </p>
+                  </div>
+                )}
                 {data.order && (
                   <div>
                     <p className="text-xs text-muted-foreground">Pedido</p>
@@ -195,7 +256,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 )}
               </CardContent>
             </Card>
-            {!draft && (
+            {inv.fullNumber && (
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center gap-2">

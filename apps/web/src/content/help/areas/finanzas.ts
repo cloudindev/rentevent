@@ -7,11 +7,15 @@ export const area: HelpArea = {
   overview: [
     "El grupo Finanzas de la barra lateral reúne cuatro secciones: Dashboard (la foto financiera del momento), Ventas (facturas, anticipos, rectificativas y cobros), Gastos (facturas de proveedor, gastos y tickets) y Tesorería (cuentas bancarias, movimientos, conciliación y previsión de caja).",
     "Las facturas nacen normalmente de un pedido: se crean como borrador con las líneas facturables del pedido, las revisas y las emites. Al emitir, la factura recibe el siguiente número de su serie, la fecha de hoy y una huella encadenada preparada para Verifactu. A partir de ahí ya no se puede modificar: cualquier corrección se hace con una rectificativa.",
+    "Si quieres pedir el pago antes de facturar, genera una factura proforma desde el borrador: presupuesto → proforma → factura. La proforma lleva numeración propia (PF), fecha de emisión y vencimiento, no tiene validez fiscal y se convierte en factura al registrar el cobro. Ojo: la proforma no retrasa el IVA, que se devenga con el servicio; la factura hay que emitirla en plazo aunque no se haya cobrado, y el programa te avisa cuando se acerca.",
     "Los gastos que imputas a un proyecto, los subalquileres y las horas fichadas alimentan el margen por proyecto del Dashboard. Los cobros y pagos que registras pueden crear automáticamente su movimiento bancario conciliado en Tesorería, y al revés: desde un movimiento del extracto puedes asignar el cobro de una factura o el pago de una compra.",
     "Con los permisos estándar, todo el grupo Finanzas es exclusivo del Administrador.",
   ],
   concepts: [
     { term: "Borrador", definition: "Factura sin número todavía. Se puede editar y borrar sin romper la numeración." },
+    { term: "Proforma", definition: "Solicitud de pago al cliente, sin validez fiscal, con numeración PF, fecha de emisión y vencimiento. Se convierte en factura al registrar el cobro o con Emitir factura." },
+    { term: "Plazo legal de la factura", definition: "Con clientes empresa u organismo, antes del día 16 del mes siguiente al servicio; con particulares, en el momento del servicio. Un anticipo se factura al cobrarlo." },
+    { term: "Criterio de caja", definition: "Régimen especial del IVA en el que el impuesto se ingresa al cobrar. Si tu empresa está acogida, actívalo en Configuración › Impuestos y series para que las facturas lleven la mención obligatoria." },
     { term: "Emitida", definition: "Factura con número y fecha asignados, pendiente de cobro. Ya no se puede modificar." },
     { term: "Vencida", definition: "Factura emitida que ha pasado su fecha de vencimiento sin cobrarse del todo. El cambio es automático." },
     { term: "Cobrada", definition: "Factura cuyo importe cobrado cubre el total." },
@@ -155,6 +159,38 @@ export const area: HelpArea = {
       ],
     },
     {
+      slug: "factura-proforma",
+      title: "Pedir el pago con una factura proforma",
+      summary: "Envía una proforma como solicitud de pago y conviértela en factura al cobrarla, dentro del plazo legal.",
+      path: "/app/ventas",
+      roles: "Administrador",
+      intro: "El circuito es presupuesto → factura proforma → factura definitiva. La proforma no tiene validez fiscal: sirve para pedir el pago.",
+      steps: [
+        { title: "Crea el borrador", text: "Desde el pedido pulsa **Facturar** (o **Anticipo**), o crea una factura en **Ventas**. Revisa las líneas y guarda." },
+        {
+          title: "Genera la proforma",
+          text: "Pulsa **Generar proforma**. Elige **Generar** para crearla sin enviarla o **Generar y enviar** para mandarla por correo y/o WhatsApp en el mismo paso.",
+          tip: "Recibe el siguiente número de la serie PF (por ejemplo PF2026-0001), la fecha de hoy y el vencimiento según los días de pago del cliente, contados desde hoy.",
+        },
+        { title: "Si hay que cambiarla", text: "Una proforma ya no se edita tal cual. Pulsa **Más acciones › Modificar**: vuelve a ser un borrador y, al generarla de nuevo, lleva otro número PF. Envía la nueva al cliente." },
+        {
+          title: "Cuando pague",
+          text: "Pulsa **Registrar cobro** e indica importe, fecha y cuenta. Se emite la factura definitiva (serie F, fecha de hoy, mismo vencimiento) y el cobro queda apuntado en ella.",
+        },
+        {
+          title: "Si no paga a tiempo",
+          text: "La ficha de la proforma muestra hasta qué día puedes emitir la factura. Llegado el plazo, pulsa **Emitir factura** aunque no se haya cobrado; el cobro lo registras después en la factura.",
+          tip: "En Inicio y en la pestaña **Proformas** de Ventas verás las proformas que tienen que pasar a factura en los próximos 7 días.",
+        },
+      ],
+      notes: [
+        "Plazo legal: con clientes empresa u organismo (NIF que empieza por letra), antes del día 16 del mes siguiente al fin del servicio; con particulares, el mismo día del servicio. Un anticipo se factura cuando se cobra.",
+        "La proforma no retrasa el IVA. Para ingresar el IVA solo de lo cobrado existe el régimen especial del criterio de caja; consúltalo con tu asesor.",
+        "Si un cliente no paga, el IVA de la factura se puede recuperar con una rectificativa por crédito incobrable, pasados los plazos y tras reclamar la deuda.",
+        "Una proforma se puede borrar: no tiene validez fiscal y no rompe la numeración de facturas.",
+      ],
+    },
+    {
       slug: "emitir-factura",
       title: "Emitir una factura",
       summary: "Asigna número y fecha a un borrador y deja la factura lista para enviar y cobrar.",
@@ -171,7 +207,7 @@ export const area: HelpArea = {
         },
         {
           title: "Emite",
-          text: "Pulsa **Emitir** y confirma en el diálogo **Emitir factura**. Se asigna el siguiente número de la serie del año (por ejemplo F2026-0001) y la fecha de hoy.",
+          text: "Pulsa **Emitir factura** y, en el diálogo, **Emitir** (o **Emitir y enviar** para mandarla por correo y/o WhatsApp en el mismo paso). Se asigna el siguiente número de la serie del año (por ejemplo F2026-0001) y la fecha de hoy.",
           tip: "Una vez emitida no se puede modificar. Si hay un error, crea una rectificativa.",
         },
         {
@@ -226,22 +262,22 @@ export const area: HelpArea = {
     {
       slug: "enviar-y-descargar",
       title: "Enviar la factura y descargar PDF o XML",
-      summary: "Manda la factura por correo con el PDF adjunto o descárgala en PDF o en XML de factura electrónica.",
+      summary: "Manda la factura o la proforma por correo con el PDF adjunto o por WhatsApp con el enlace, o descárgala en PDF o en XML de factura electrónica.",
       path: "/app/ventas",
       roles: "Administrador",
       steps: [
         {
           title: "Abre la factura emitida",
-          text: "Solo las facturas emitidas se pueden enviar. En la cabecera tienes el botón **PDF** para verla en el navegador.",
+          text: "Se pueden enviar las facturas emitidas y las proformas. En la cabecera tienes el botón **PDF** para verla en el navegador.",
+        },
+        {
+          title: "Envía por correo y/o WhatsApp",
+          text: "Pulsa **Enviar**. Marca **Correo electrónico**, **WhatsApp** o los dos: el correo y el móvil se rellenan desde la ficha del cliente. Escribe un **Mensaje** o déjalo vacío para usar el estándar, con número, importe y vencimiento. Pulsa **Enviar**.",
+          tip: "Por correo va el PDF adjunto. Con WhatsApp se abre WhatsApp con el mensaje y un enlace al PDF ya escritos: lo envías tú desde tu número, sin coste. El envío queda registrado en la auditoría.",
         },
         {
           title: "Abre más acciones",
-          text: "Pulsa el botón de tres puntos (**Más acciones**).",
-        },
-        {
-          title: "Envía por correo",
-          text: "Elige **Enviar por correo**. Revisa **Para** (se rellena con el correo del cliente) y escribe un **Mensaje** o déjalo vacío para usar el estándar. Pulsa **Enviar**.",
-          tip: "El PDF se adjunta automáticamente y el envío queda registrado en la auditoría.",
+          text: "Pulsa el botón de tres puntos (**Más acciones**) para las descargas.",
         },
         {
           title: "Descarga el PDF",

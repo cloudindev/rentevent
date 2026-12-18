@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { asc, desc, eq, invoiceSeries, orderLines, sql } from "@rentevent/db";
+import { asc, desc, eq, invoiceSeries, orderLines, sql, tenantSettings } from "@rentevent/db";
+import { CashAccountingToggle } from "./cash-accounting-toggle";
 import { PageBody } from "@/components/app/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/ui/badge";
@@ -8,7 +9,7 @@ import { tenantDb } from "@/server/context";
 import { tenantPricing } from "@/server/orders";
 
 export const metadata = { title: "Impuestos y series" };
-const KIND: Record<string, string> = { normal: "Facturas", rectificativa: "Rectificativas", anticipo: "Anticipos" };
+const KIND: Record<string, string> = { normal: "Facturas", rectificativa: "Rectificativas", anticipo: "Anticipos", proforma: "Proformas (sin validez fiscal)" };
 
 export default async function TaxesPage() {
   const year = new Date().getFullYear();
@@ -16,6 +17,7 @@ export default async function TaxesPage() {
     pricing: (await tenantPricing(tx)).pricing,
     rates: await tx.select({ rate: orderLines.taxRate, n: sql<number>`count(*)::int` }).from(orderLines).groupBy(orderLines.taxRate).orderBy(desc(orderLines.taxRate)),
     series: await tx.select().from(invoiceSeries).where(eq(invoiceSeries.year, year)).orderBy(asc(invoiceSeries.code)),
+    cashAccounting: (await tx.select({ v: tenantSettings.cashAccounting }).from(tenantSettings))[0]?.v ?? false,
   }), "configuracion");
   const rates = [...new Set([d.pricing.vatRate, 10, 4, 0, ...d.rates.map((r) => Number(r.rate))])].sort((a, b) => b - a);
   return (
@@ -36,6 +38,7 @@ export default async function TaxesPage() {
           ))}
         </CardContent>
       </Card>
+      <CashAccountingToggle on={d.cashAccounting} />
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">Series de facturación {year}</h2>
