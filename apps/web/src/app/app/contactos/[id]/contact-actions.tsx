@@ -4,16 +4,17 @@ import { useState, useTransition } from "react";
 import { Archive, MapPin, Pencil, UserPlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Sheet } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Sheet } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/menu";
-import { archiveContact, deleteAddress, deletePerson, saveAddress, savePerson } from "@/server/actions/contacts";
+import { Switch, Tooltip } from "@/components/ui/menu";
+import { archiveContact, deleteAddress, deleteContact, deletePerson, saveAddress, savePerson } from "@/server/actions/contacts";
+import type { ContactDeletion } from "@/server/deletion";
 import { ContactSheet, type ContactForm } from "../contact-sheet";
 
 type Addr = { id: string | null; label: string; line1: string; city: string; province: string; postalCode: string; isDefault: boolean };
 type Person = { id: string | null; name: string; position: string | null; email: string | null; phone: string | null };
 
-export function ContactActions({ contact, archived, addresses, persons }: { contact: ContactForm & { id: string }; archived: boolean; addresses: Addr[]; persons: Person[] }) {
+export function ContactActions({ contact, archived, deletion, addresses, persons }: { contact: ContactForm & { id: string }; archived: boolean; deletion: ContactDeletion; addresses: Addr[]; persons: Person[] }) {
   const router = useRouter();
   const [edit, setEdit] = useState(false);
   const [addrOpen, setAddrOpen] = useState(false);
@@ -21,12 +22,54 @@ export function ContactActions({ contact, archived, addresses, persons }: { cont
   const [addr, setAddr] = useState<Addr>({ id: null, label: "Principal", line1: "", city: "", province: "", postalCode: "", isDefault: addresses.length === 0 });
   const [person, setPerson] = useState<Person>({ id: null, name: "", position: null, email: null, phone: null });
   const [pending, start] = useTransition();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const deleteBlocked = deletion.blockers[0] ?? null;
+  const remove = () =>
+    start(async () => {
+      const r = await deleteContact({ id: contact.id });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success(`Contacto ${r.data.name} eliminado`);
+      setDeleteOpen(false);
+      router.push("/app/contactos");
+      router.refresh();
+    });
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setAddrOpen(true)}><MapPin /> Direcciones</Button>
       <Button variant="outline" size="sm" onClick={() => setPersonOpen(true)}><UserPlus /> Personas</Button>
       <Button variant="ghost" size="sm" onClick={() => start(async () => { await archiveContact({ id: contact.id, archived: !archived }); router.refresh(); })}><Archive /> {archived ? "Recuperar" : "Archivar"}</Button>
+      {deleteBlocked ? (
+        <Tooltip content={<span className="block max-w-64">{deleteBlocked}</span>}>
+          {/* a disabled button gets no hover: the wrapper carries the explanation */}
+          <span tabIndex={0} aria-label={`Eliminar no disponible: ${deleteBlocked}`} className="inline-flex rounded-md">
+            <Button variant="ghost" size="sm" className="text-danger" disabled><Trash2 /> Eliminar</Button>
+          </span>
+        </Tooltip>
+      ) : (
+        <Button variant="ghost" size="sm" className="text-danger" onClick={() => setDeleteOpen(true)}><Trash2 /> Eliminar</Button>
+      )}
       <Button size="sm" onClick={() => setEdit(true)}><Pencil /> Editar</Button>
+      <Dialog open={deleteOpen} onOpenChange={(o) => !pending && setDeleteOpen(o)}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Eliminar {contact.name}</DialogTitle>
+            <DialogDescription>No se puede deshacer.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 text-sm">
+            <p>Se borrará el contacto con sus personas de contacto, direcciones y notas.</p>
+            {deletion.projects > 0 && <p>{deletion.projects === 1 ? "1 proyecto lo tiene como cliente: se conserva, pero se queda sin cliente." : `${deletion.projects} proyectos lo tienen como cliente: se conservan, pero se quedan sin cliente.`}</p>}
+            {deletion.venues > 0 && <p>{deletion.venues === 1 ? "1 espacio está vinculado a él: se conserva, sin el vínculo." : `${deletion.venues} espacios están vinculados a él: se conservan, sin el vínculo.`}</p>}
+            <p className="text-muted-foreground">Los correos siguen en la bandeja, sin vincular. Si solo quieres que deje de aparecer en las listas, archívalo.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={pending} onClick={() => setDeleteOpen(false)}>Cancelar</Button>
+            <Button variant="danger" disabled={pending} onClick={remove}>{pending ? "Eliminando…" : "Eliminar contacto"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ContactSheet open={edit} onOpenChange={setEdit} initial={contact} />
       <Sheet open={addrOpen} onOpenChange={setAddrOpen} title="Direcciones" description="Se geocodifican al guardar para calcular distancias y rutas.">
         <div className="space-y-4">

@@ -1,15 +1,18 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ListChecks, LogOut, Trash2 } from "lucide-react";
+import { ListChecks, LogOut, MoreHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { checkLines, daysBetween, type LineCheck } from "@rentevent/core";
 import type { OrderWorkspaceData } from "@/server/orders";
+import type { OrderDeletion } from "@/server/deletion";
 import { orderTotals, type WorkLine } from "@/lib/order-model";
 import { DateChip, PageHeader } from "@/components/app/page-header";
 import { formatRange } from "@/lib/utils";
 import { discardOrder, saveOrderLines } from "@/server/actions/orders";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/menu";
+import { DeleteOrderDialog } from "../delete-order-dialog";
 import { AddSearch } from "./add-search";
 import { LinesTable, type SelectedRow } from "./lines-table";
 import { TimelineCard } from "./timeline-card";
@@ -22,7 +25,7 @@ import type { TentViewerApi } from "@/components/tent3d";
 
 export type Perms = { edit: boolean; confirm: boolean; margin: boolean; finance: boolean };
 
-export function OrderWorkspace({ data, perms }: { data: OrderWorkspaceData; perms: Perms }) {
+export function OrderWorkspace({ data, perms, deletion }: { data: OrderWorkspaceData; perms: Perms; deletion: OrderDeletion }) {
   const router = useRouter();
   const { order, catalogue } = data;
   const [lines, setLines] = useState<WorkLine[]>(data.lines);
@@ -134,6 +137,10 @@ export function OrderWorkspace({ data, perms }: { data: OrderWorkspaceData; perm
     });
   };
 
+  // "Eliminar pedido": borrador or cancelado, quotes included, as long as nothing invoiced or physical hangs from it
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const deleteBlocked = deletion.blockers[0] ?? null;
+
   const shortTotal = [...checks.values()].reduce((s, c) => s + c.shortage, 0);
   const selectedTent = selected?.kind === "carpa" ? lines.find((l) => l.key === selected.lineKey && l.kind === "carpa") : null;
 
@@ -159,7 +166,31 @@ export function OrderWorkspace({ data, perms }: { data: OrderWorkspaceData; perm
           <LogOut /> {leaving ? "Saliendo…" : editable ? "Guardar y salir" : "Salir"}
         </Button>
         <StatusMenu orderId={order.id} status={order.status} canConfirm={perms.confirm} canEdit={perms.edit} optionExpiresAt={order.optionExpiresAt} dirty={dirty || saving} />
+        {perms.edit && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon-sm" aria-label="Más acciones del pedido" disabled={leaving}>
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-72">
+              <DropdownMenuLabel>Pedido {order.number}</DropdownMenuLabel>
+              <DropdownMenuItem disabled={!!deleteBlocked} onSelect={() => setDeleteOpen(true)} className="items-start text-danger">
+                <Trash2 className="mt-0.5" />
+                <span>
+                  <span className="block">Eliminar pedido</span>
+                  <span className="block text-xs text-muted-foreground">{deleteBlocked ?? "Lo borra con sus presupuestos. No se puede deshacer."}</span>
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </PageHeader>
+      <DeleteOrderDialog
+        order={deleteOpen ? { id: order.id, number: order.number, title: order.title, quotes: deletion.quotes, shifts: deletion.shifts, projectName: deletion.projectGoes ? `${deletion.projectGoes.number} · ${deletion.projectGoes.name}` : order.projectName, projectGoes: !!deletion.projectGoes } : null}
+        onOpenChange={setDeleteOpen}
+        onDeleting={() => setDirty(false)}
+      />
       <div className="grid gap-5 p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-5">
           {editable && <AddSearch catalogue={catalogue} lines={lines} onChange={update} freeOf={freeOf} order={order} computed={computed} pricing={data.pricing} onAddedTent={(key) => setSelected({ kind: "carpa", lineKey: key, itemId: null })} />}

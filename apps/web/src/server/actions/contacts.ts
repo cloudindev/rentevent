@@ -1,10 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { contactAddresses, contactPersons, contacts, eq, notes } from "@rentevent/db";
+import { and, contactAddresses, contactPersons, contacts, emails, eq, notes, projects, venues } from "@rentevent/db";
 import { geocode } from "@/lib/adapters/maps";
 import { audit, diffOf } from "../audit";
 import { tenantAction, UserError } from "../action";
+import { contactDeletion } from "../deletion";
 
 const contactInput = z.object({
   id: z.string().uuid().nullable(),
@@ -88,6 +89,34 @@ export const archiveContact = tenantAction(z.object({ id: z.string().uuid(), arc
   await audit(tx, ctx, "contact", id, archived ? "borrar" : "editar", { archivado: archived });
   revalidatePath("/app/contactos");
   return { id };
+});
+
+/**
+ * "Eliminar": deletes for good a contact nobody depends on (no orders, invoices, purchases or subrentals;
+ * see contactDeletion). Its persons, addresses and notes go with it; projects and venues that pointed
+ * at it are kept without the link, and its emails stay in the inbox, unlinked.
+ */
+export const deleteContact = tenantAction(z.object({ id: z.string().uuid() }), "comercial", async ({ id }, tx, ctx) => {
+  const [c] = await tx.select().from(contacts).where(eq(contacts.id, id)).for("update");
+  if (!c) throw new UserError("Contacto no encontrado");
+  const check = await contactDeletion(tx, id);
+  if (check.blockers.length) throw new UserError(check.blockers[0]!);
+  const unlinkedProjects = await tx.update(projects).set({ clientId: null }).where(eq(projects.clientId, id)).returning({ number: projects.number });
+  const unlinkedVenues = await tx.update(venues).set({ contactId: null }).where(eq(venues.contactId, id)).returning({ name: venues.name });
+  await tx.delete(notes).where(and(eq(notes.entity, "contact"), eq(notes.entityId, id)));
+  await tx.update(emails).set({ entity: null, entityId: null }).where(and(eq(emails.entity, "contact"), eq(emails.entityId, id)));
+  await tx.delete(contactPersons).where(eq(contactPersons.contactId, id));
+  await tx.delete(contactAddresses).where(eq(contactAddresses.contactId, id));
+  await tx.delete(contacts).where(eq(contacts.id, id));
+  await audit(tx, ctx, "contact", id, "borrar", {
+    nombre: c.name,
+    nif: c.taxId,
+    tipo: c.kind,
+    ...(unlinkedProjects.length ? { proyectosSinCliente: unlinkedProjects.map((p) => p.number) } : {}),
+    ...(unlinkedVenues.length ? { espaciosDesvinculados: unlinkedVenues.map((v) => v.name) } : {}),
+  });
+  revalidatePath("/app/contactos");
+  return { name: c.name };
 });
 
 /** Notes attach to any entity (contact, project, order). */

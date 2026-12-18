@@ -1,33 +1,36 @@
 "use server";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import {
   and,
   contacts,
   count,
   desc,
+  emails,
   eq,
-  files,
   inArray,
   invoices,
   items,
+  notes,
   orders,
   projectPhases,
   projects,
-  purchases,
   quotes,
-  shifts,
   subrentals,
-  tasks,
+  tentConfigurations,
   tentTemplates,
   venues,
+  type Tx,
 } from "@rentevent/db";
 import { AvailabilityConflictError, availableMap, checkOrderAvailability, reserveOrder, syncReservations } from "@rentevent/db/services";
 import { addDays, compositionSchema, dayKey, defaultConfiguration, quoteTotals, shortagesFor, tentDescription } from "@rentevent/core";
 import { materialOf, orderTotals, tentLabel, type TentLine, type WorkLine } from "@/lib/order-model";
 import { audit } from "../audit";
 import { tenantAction, UserError } from "../action";
+import type { AppContext } from "../context";
+import { autoProjectLeftEmpty, orderDeletion } from "../deletion";
 import { nextCounter } from "../numbering";
 import { loadCatalogue, syncProjectStatus, tenantPricing } from "../orders";
 import { phaseTimes, rederivePhases } from "@/lib/order-phases";
@@ -35,7 +38,7 @@ import { can } from "@/lib/permissions";
 import { persistLines } from "../order-persist";
 import { emitEvent } from "../events";
 import { buildTimeline } from "../timeline";
-import { putObject } from "@/lib/adapters/storage";
+import { deleteObject, putObject } from "@/lib/adapters/storage";
 import { emailLayout, escapeHtml, sendEmail } from "@/lib/adapters/email";
 import { env } from "@/lib/env";
 
@@ -380,7 +383,6 @@ export const sendQuote = tenantAction(
       text: `${message}\n\n${url}`,
     });
     await tx.update(quotes).set({ status: "enviado", sentAt: new Date() }).where(eq(quotes.id, quoteId));
-    const { emails } = await import("@rentevent/db");
     await tx.insert(emails).values({ direction: "saliente", fromAddress: ctx.user.email, toAddress: to, subject: `Presupuesto ${q.number}`, body: `${message}\n\n${url}`, entity: "order", entityId: q.orderId, read: true });
     await audit(tx, ctx, "quote", quoteId, "enviar", { to });
     emitEvent(ctx.tenantId, "quote.sent", { id: quoteId, number: q.number, orderId: q.orderId });
@@ -441,25 +443,48 @@ export const discardOrder = tenantAction(z.object({ orderId: z.string().uuid() }
   if (await n(tx.select({ n: count() }).from(subrentals).where(eq(subrentals.orderId, orderId)))) throw new UserError("El pedido tiene subalquileres: cancélalo en lugar de descartarlo.");
   await tx.delete(orders).where(eq(orders.id, orderId));
   await audit(tx, ctx, "order", orderId, "borrar", { numero: o.number, titulo: o.title });
-  let projectKept = true;
-  const [p] = await tx.select().from(projects).where(eq(projects.id, o.projectId));
-  if (p && Math.abs(p.createdAt.getTime() - o.createdAt.getTime()) < 60_000) {
-    const busy =
-      (await n(tx.select({ n: count() }).from(orders).where(eq(orders.projectId, p.id)))) +
-      (await n(tx.select({ n: count() }).from(tasks).where(eq(tasks.projectId, p.id)))) +
-      (await n(tx.select({ n: count() }).from(shifts).where(eq(shifts.projectId, p.id)))) +
-      (await n(tx.select({ n: count() }).from(invoices).where(eq(invoices.projectId, p.id)))) +
-      (await n(tx.select({ n: count() }).from(purchases).where(eq(purchases.projectId, p.id)))) +
-      (await n(tx.select({ n: count() }).from(subrentals).where(eq(subrentals.projectId, p.id)))) +
-      (await n(tx.select({ n: count() }).from(files).where(and(eq(files.entity, "project"), eq(files.entityId, p.id)))));
-    if (!busy) {
-      await tx.delete(projects).where(eq(projects.id, p.id));
-      await audit(tx, ctx, "project", p.id, "borrar", { numero: p.number, motivo: "pedido descartado" });
-      projectKept = false;
-    }
-  }
+  const projectKept = !(await dropAutoProject(tx, ctx, o, "pedido descartado"));
   if (projectKept) await syncProjectStatus(tx, o.projectId);
   revalidatePath("/app/pedidos");
   revalidatePath("/app/proyectos");
   return { projectId: projectKept ? o.projectId : null };
+});
+
+/** Removes the project created together with the order when it is left empty. True when it was removed. */
+async function dropAutoProject(tx: Tx, ctx: AppContext, o: { id: string; projectId: string; createdAt: Date }, motivo: string) {
+  const p = await autoProjectLeftEmpty(tx, o);
+  if (!p) return false;
+  await tx.delete(projects).where(eq(projects.id, p.id));
+  await audit(tx, ctx, "project", p.id, "borrar", { numero: p.number, motivo });
+  return true;
+}
+
+/**
+ * "Eliminar pedido": deletes for good an order in borrador or cancelado, quotes included,
+ * as long as nothing fiscal, legal or physical hangs from it (see orderDeletion).
+ * Its lines, tent configurations, reservations, pick lists and shifts go with it (FK cascade);
+ * its notes are deleted and its emails are kept, unlinked.
+ */
+export const deleteOrderAction = tenantAction(z.object({ orderId: z.string().uuid() }), "comercial", async ({ orderId }, tx, ctx) => {
+  const [o] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
+  if (!o) throw new UserError("Pedido no encontrado");
+  const check = await orderDeletion(tx, o);
+  if (check.blockers.length) throw new UserError(check.blockers[0]!);
+  const qs = await tx.select({ number: quotes.number, snapshot: quotes.snapshot }).from(quotes).where(eq(quotes.orderId, orderId));
+  const tcs = await tx.select({ imageKey: tentConfigurations.imageKey }).from(tentConfigurations).where(eq(tentConfigurations.orderId, orderId));
+  const blobKeys = [...qs.map((q) => (q.snapshot as { imageKey?: string | null } | null)?.imageKey), ...tcs.map((t) => t.imageKey)].filter((k): k is string => !!k && k.startsWith(`${ctx.tenantId}/`));
+  await tx.delete(notes).where(and(eq(notes.entity, "order"), eq(notes.entityId, orderId)));
+  await tx.update(emails).set({ entity: null, entityId: null }).where(and(eq(emails.entity, "order"), eq(emails.entityId, orderId)));
+  await tx.delete(orders).where(eq(orders.id, orderId));
+  await audit(tx, ctx, "order", orderId, "borrar", { numero: o.number, titulo: o.title, estado: o.status, presupuestos: qs.map((q) => q.number), turnos: check.shifts });
+  const projectKept = !(await dropAutoProject(tx, ctx, o, "pedido eliminado"));
+  if (projectKept) await syncProjectStatus(tx, o.projectId);
+  // stored images (tent renders on quotes): best effort, once the response is sent (the transaction has committed)
+  after(async () => {
+    for (const k of new Set(blobKeys)) await deleteObject(k).catch(() => undefined);
+  });
+  revalidatePath("/app/pedidos");
+  revalidatePath("/app/proyectos");
+  if (projectKept) revalidatePath(`/app/proyectos/${o.projectId}`);
+  return { number: o.number };
 });

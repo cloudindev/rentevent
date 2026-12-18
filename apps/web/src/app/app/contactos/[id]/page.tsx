@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { can } from "@/lib/permissions";
 import { formatDate, formatEUR, formatRange } from "@/lib/utils";
 import { tenantDb } from "@/server/context";
+import { contactDeletion } from "@/server/deletion";
 import { ORDER_STATUS } from "@/components/app/order-status";
 import { ContactActions } from "./contact-actions";
 import { KIND_LABEL } from "../contacts-table";
@@ -39,7 +40,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         .from(invoices)
         .where(eq(invoices.clientId, id)),
     ]);
-    return { c, addrs, persons, ords, invs, mails, nts, audits, orderCount: orderCount?.n ?? 0, invoiceCount: money?.n ?? 0, revenue: Number(money?.revenue ?? 0), pending: Number(money?.pending ?? 0), role: ctx.role };
+    const deletion = await contactDeletion(tx, id);
+    return { c, addrs, persons, ords, invs, mails, nts, audits, deletion, orderCount: orderCount?.n ?? 0, invoiceCount: money?.n ?? 0, revenue: Number(money?.revenue ?? 0), pending: Number(money?.pending ?? 0), role: ctx.role };
   });
   if (!d) notFound();
   const { c } = d;
@@ -52,6 +54,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
           <ContactActions
             contact={{ id: c.id, kind: c.kind as "cliente", name: c.name, legalName: c.legalName, taxId: c.taxId, email: c.email, phone: c.phone, website: c.website, discountPct: Number(c.discountPct), paymentTermsDays: c.paymentTermsDays, tags: c.tags, notes: c.notes }}
             archived={c.archived}
+            deletion={d.deletion}
             addresses={d.addrs.map((a) => ({ id: a.id, label: a.label, line1: a.line1, city: a.city, province: a.province, postalCode: a.postalCode, isDefault: a.isDefault }))}
             persons={d.persons.map((p) => ({ id: p.id, name: p.name, position: p.position, email: p.email, phone: p.phone }))}
           />

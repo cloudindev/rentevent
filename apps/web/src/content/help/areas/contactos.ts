@@ -120,7 +120,24 @@ export const area: HelpArea = {
         { title: "Encuéntralo después", text: "En el listado usa el filtro **Estado** y elige **Archivados**." },
         { title: "Recupéralo", text: "Abre su ficha y pulsa **Recuperar**." },
       ],
-      notes: ["Los contactos no se borran: se archivan. Sus pedidos, facturas y notas se conservan.", "Un cliente archivado deja de aparecer en las listas para elegir cliente al crear o editar pedidos y proyectos (salvo en los que ya lo tienen)."],
+      notes: ["Al archivar, sus pedidos, facturas y notas se conservan. Si el contacto se creó por error y no tiene pedidos ni facturas, puedes eliminarlo: consulta **Eliminar un contacto**.", "Un cliente archivado deja de aparecer en las listas para elegir cliente al crear o editar pedidos y proyectos (salvo en los que ya lo tienen)."],
+    },
+    {
+      slug: "eliminar-un-contacto",
+      title: "Eliminar un contacto",
+      summary: "Borra para siempre un contacto creado por error o duplicado que no tiene pedidos ni facturas.",
+      path: "/app/contactos/[id]",
+      roles: "Administrador, Comercial",
+      steps: [
+        { title: "Comprueba que se puede", text: "En la ficha, el botón **Eliminar** solo está activo si el contacto no tiene pedidos ni facturas como cliente, ni compras, gastos o subalquileres como proveedor. Si está desactivado, pasa el ratón por encima para ver el motivo." },
+        { title: "Elimina", text: "Pulsa **Eliminar**. El aviso indica qué se borra y si algún proyecto o espacio se queda sin él. Pulsa **Eliminar contacto** para confirmar. Volverás al listado de Contactos." },
+      ],
+      notes: [
+        "No se puede deshacer. Se borran el contacto, sus personas de contacto, sus direcciones y sus notas.",
+        "Los proyectos que lo tenían como cliente se conservan, pero se quedan sin cliente. Los espacios vinculados a él se conservan sin el vínculo.",
+        "Los correos vinculados siguen en Correos, sin vincular. El historial de cambios guarda quién lo eliminó y cuándo.",
+        "Si tiene pedidos, facturas, compras o subalquileres no se puede eliminar: archívalo para que deje de aparecer en las listas.",
+      ],
     },
     {
       slug: "notas-del-contacto",

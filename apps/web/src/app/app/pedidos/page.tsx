@@ -1,5 +1,5 @@
 import { ListChecks } from "lucide-react";
-import { contacts, desc, eq, orders, projects, quotes, sql } from "@rentevent/db";
+import { contacts, desc, eq, invoices, orders, projects, quotes, sql } from "@rentevent/db";
 import { PageBody, PageHeader } from "@/components/app/page-header";
 import { can } from "@/lib/permissions";
 import { tenantDb } from "@/server/context";
@@ -22,6 +22,8 @@ export default async function OrdersPage() {
         project: projects.name,
         projectId: projects.id,
         total: sql<number>`(select q.total from ${quotes} q where q.order_id = ${orders.id} order by q.version desc limit 1)`,
+        quoteCount: sql<number>`(select count(*) from ${quotes} q where q.order_id = ${orders.id})::int`,
+        hasInvoices: sql<boolean>`exists (select 1 from ${invoices} i where i.order_id = ${orders.id})`,
       })
       .from(orders)
       .leftJoin(contacts, eq(contacts.id, orders.clientId))
@@ -37,6 +39,7 @@ export default async function OrdersPage() {
           rows={d.rows.map((r) => ({ ...r, client: r.client ?? "", project: r.project ?? "", periodStart: r.periodStart.toISOString(), periodEnd: r.periodEnd.toISOString(), total: r.total != null ? Number(r.total) : null }))}
           views={d.views}
           canCreate={can(d.role, "comercial")}
+          canDelete={can(d.role, "comercial")}
         />
       </PageBody>
     </>

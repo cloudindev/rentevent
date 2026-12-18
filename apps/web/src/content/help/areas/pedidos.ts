@@ -181,11 +181,32 @@ export const area: HelpArea = {
         { title: "Cancelar", text: "Elige **Cancelado** para anular el pedido. Se liberan todas sus reservas y deja de poder editarse." },
       ],
       notes: [
-        "Los pedidos no se borran: se cancelan.",
+        "Un pedido cancelado se conserva con todo su historial. Si se creó por error y no tiene facturas, puedes eliminarlo: consulta **Eliminar un pedido**.",
         "El estado del proyecto se actualiza solo con el estado más avanzado de sus pedidos.",
         "Generar el primer presupuesto de un pedido en Borrador lo pasa automáticamente a Consulta.",
         "Si tu rol no puede editar pedidos, verás el estado pero no el menú.",
         "Para pasar un pedido a Confirmado necesitas el permiso Confirmar pedidos.",
+      ],
+    },
+    {
+      slug: "eliminar-un-pedido",
+      title: "Eliminar un pedido",
+      summary: "Borra para siempre un pedido en borrador o cancelado que no llegó a facturarse, con sus presupuestos.",
+      path: "/app/pedidos/[id]",
+      roles: "Administrador, Comercial",
+      intro: "Lo normal es cancelar los pedidos que no salen adelante, porque así se conserva su historial. Eliminar es para los pedidos creados por error, de prueba o duplicados.",
+      steps: [
+        { title: "Déjalo en Borrador o Cancelado", text: "Solo se pueden eliminar pedidos en **Borrador** o **Cancelado**. Si está en otro estado, cámbialo antes a **Cancelado** desde el menú de estado." },
+        { title: "Abre el menú del pedido", text: "En la cabecera del pedido pulsa el botón **⋯** (Más acciones del pedido) y elige **Eliminar pedido**. También puedes hacerlo desde el listado de Pedidos con el botón **⋯** de la fila.", tip: "Si la opción aparece desactivada, debajo verás el motivo, por ejemplo \"Cancélalo primero\" o \"Tiene facturas: no se puede eliminar\"." },
+        { title: "Confirma", text: "Lee el aviso: indica cuántos presupuestos y turnos se borran y qué pasa con el proyecto. Pulsa **Eliminar pedido**. Volverás al listado de Pedidos." },
+      ],
+      notes: [
+        "No se puede deshacer. Se borran el pedido, todos sus presupuestos (sus enlaces públicos dejan de funcionar), sus líneas y carpas, las reservas de material, las listas de carga sin movimientos, los turnos de personal del pedido y sus notas.",
+        "No se puede eliminar si tiene alguna factura vinculada, aunque sea un borrador o una proforma: la normativa (Verifactu) no permite borrar trabajo facturado. Déjalo cancelado.",
+        "Tampoco se puede eliminar si tiene albaranes, movimientos de almacén (salidas, devoluciones o reparaciones), fichajes o partes de trabajo en sus turnos, o subalquileres vinculados. A los subalquileres puedes quitarles el pedido desde Subalquileres.",
+        "El proyecto se conserva aunque se quede sin pedidos. Solo se borra si se creó a la vez que el pedido y se queda vacío.",
+        "Los correos enviados del pedido siguen en Correos, sin vincular. El historial de cambios guarda quién lo eliminó y cuándo.",
+        "Un pedido recién creado en Borrador y sin presupuestos también se puede quitar con el botón **Descartar** de la cabecera.",
       ],
     },
     {
