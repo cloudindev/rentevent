@@ -17,6 +17,8 @@ export const env = {
   cronSecret: v("CRON_SECRET") ?? "dev-cron-secret",
   redisUrl: v("REDIS_URL"),
   smtpUrl: v("SMTP_URL"),
+  /** Resend HTTP API (preferred over SMTP on serverless); the EMAIL_FROM domain must be verified in Resend */
+  resendKey: v("RESEND_API_KEY"),
   emailFrom: v("EMAIL_FROM") ?? "Rentevent <no-reply@rentevent.es>",
   s3: v("S3_BUCKET")
     ? {
@@ -39,16 +41,3 @@ export const env = {
   vapid: v("VAPID_PUBLIC_KEY") ? { publicKey: v("VAPID_PUBLIC_KEY")!, privateKey: v("VAPID_PRIVATE_KEY") ?? "", subject: v("VAPID_SUBJECT") ?? "mailto:soporte@rentevent.es" } : null,
   demoMode: v("DEMO_MODE") !== "false",
 };
-
-export type ServiceMode = "real" | "simulado";
-export const serviceModes = (): Record<string, ServiceMode> => ({
-  Correo: env.smtpUrl ? "real" : "simulado",
-  Almacenamiento: env.s3 ? "real" : "simulado",
-  Pagos: env.stripe ? "real" : "simulado",
-  Mapas: env.geocoder ? "real" : "simulado",
-  WhatsApp: env.whatsapp ? "real" : "simulado",
-  "Asistente IA": env.anthropicKey ? "real" : "simulado",
-  "Lector de facturas": env.anthropicKey ? "real" : "simulado",
-  "Notificaciones push": env.vapid ? "real" : "simulado",
-  "Cola de trabajos": env.redisUrl ? "real" : "simulado",
-});

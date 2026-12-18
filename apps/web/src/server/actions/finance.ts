@@ -6,6 +6,7 @@ import { normalizeTaxId } from "@/lib/tax-id";
 import { sendEmail, emailLayout, escapeHtml } from "@/lib/adapters/email";
 import { tenantAction, UserError, zOptText } from "../action";
 import { audit } from "../audit";
+import { companySender } from "../email-sender";
 import { parseBankCsv, todayMadrid } from "../finance/calc";
 import { submitEInvoice } from "../finance/einvoice";
 import { env } from "@/lib/env";
@@ -161,6 +162,7 @@ export const sendInvoiceEmailAction = tenantAction(
     const title = `${d.kindLabel.charAt(0).toUpperCase()}${d.kindLabel.slice(1)} ${d.number}`;
     const body = input.message?.trim() || `Hola${d.clientName ? ` ${d.clientName}` : ""},\n\nAdjuntamos la ${d.kindLabel} ${d.number}${d.detail}.\n\nUn saludo,\n${company}`;
     const r = await sendEmail({
+      ...(await companySender(tx, ctx)),
       to: input.to,
       subject: `${title} · ${company}`,
       html: emailLayout({ title, body: `<p>${escapeHtml(body).replace(/\n/g, "<br/>")}</p>`, footer: company }),

@@ -140,8 +140,15 @@ async function executeAction(tx: Tx, action: WorkflowAction, vars: Record<string
       if (!to) return { status: "omitido", detail: "El cliente no tiene correo" };
       const subject = renderTemplate(tpl.subject, vars);
       const body = renderTemplate(tpl.body, vars);
-      await sendEmail({ to, subject, html: emailLayout({ title: subject, body: `<p>${escapeHtml(body).replace(/\n/g, "<br/>")}</p>`, footer: String(vars.empresa ?? "") }), text: body });
       const [s] = await tx.select({ email: tenantSettings.email }).from(tenantSettings);
+      await sendEmail({
+        to,
+        subject,
+        html: emailLayout({ title: subject, body: `<p>${escapeHtml(body).replace(/\n/g, "<br/>")}</p>`, footer: String(vars.empresa ?? "") }),
+        text: body,
+        ...(vars.empresa ? { fromName: String(vars.empresa) } : {}),
+        ...(s?.email ? { replyTo: s.email } : {}),
+      });
       await tx.insert(emails).values({ direction: "saliente", fromAddress: s?.email || "no-reply@rentevent.es", toAddress: to, subject, body, entity: entity ? "order" : null, entityId: entity?.id ?? null, read: true });
       return { status: "ok", detail: `Correo «${subject}» enviado a ${to}` };
     }

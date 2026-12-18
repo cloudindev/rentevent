@@ -2,14 +2,56 @@ import "server-only";
 import { outboxEmails, systemDb } from "@rentevent/db";
 import { env } from "../env";
 
-export type EmailMessage = { to: string; subject: string; html: string; text?: string; replyTo?: string; attachments?: { filename: string; content: Buffer; contentType: string }[] };
+export type EmailMessage = {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+  /** where replies go (the company's address for mail sent on its behalf) */
+  replyTo?: string;
+  /** display name of the sender, e.g. the company; the address is always EMAIL_FROM's */
+  fromName?: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+};
 
-/** Sends through SMTP when SMTP_URL is set; otherwise stores the message in the dev outbox (/dev/correo). */
+/** EMAIL_FROM with another display name: «"Animapro Carpas" <no-reply@rentevent.es>». */
+export function senderAddress(fromName?: string) {
+  const address = env.emailFrom.match(/<([^>]+)>/)?.[1] ?? env.emailFrom;
+  const name = fromName?.replace(/["<>\r\n]/g, "").trim().slice(0, 80);
+  return name ? `"${name}" <${address}>` : env.emailFrom;
+}
+
+async function sendWithResend(msg: EmailMessage): Promise<string> {
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.resendKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: senderAddress(msg.fromName),
+      to: [msg.to],
+      subject: msg.subject,
+      html: msg.html,
+      ...(msg.text ? { text: msg.text } : {}),
+      ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
+      ...(msg.attachments?.length ? { attachments: msg.attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64"), content_type: a.contentType })) } : {}),
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const data = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
+  if (!res.ok || !data.id) throw new Error(`Resend ${res.status}: ${data.message ?? "sin respuesta"}`);
+  return data.id;
+}
+
+/**
+ * Sends through Resend (RESEND_API_KEY) or SMTP (SMTP_URL); without either, stores the message
+ * in the dev outbox (/dev/correo).
+ */
 export async function sendEmail(msg: EmailMessage): Promise<{ mode: "real" | "simulado"; id: string }> {
+  if (env.resendKey) return { mode: "real", id: await sendWithResend(msg) };
   if (env.smtpUrl) {
     const nodemailer = await import("nodemailer");
     const transport = nodemailer.createTransport(env.smtpUrl);
-    const info = await transport.sendMail({ from: env.emailFrom, ...msg });
+    const { fromName, ...rest } = msg;
+    const info = await transport.sendMail({ from: senderAddress(fromName), ...rest });
     return { mode: "real", id: String(info.messageId) };
   }
   const [row] = await systemDb()

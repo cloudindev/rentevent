@@ -47,6 +47,7 @@ export const sendEmailMessage = tenantAction(
       to: input.to,
       subject: input.subject,
       replyTo: from,
+      fromName: ctx.tenantName,
       html: emailLayout({ title: input.subject, body: `<p>${escapeHtml(input.body).replace(/\n/g, "<br/>")}</p>`, footer: ctx.tenantName }),
       text: input.body,
     });

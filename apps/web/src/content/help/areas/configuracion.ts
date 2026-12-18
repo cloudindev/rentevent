@@ -3,9 +3,9 @@ import type { HelpArea } from "../types";
 export const area: HelpArea = {
   slug: "configuracion",
   title: "Configuración",
-  summary: "Datos de la empresa, usuarios y permisos, tarifas, impuestos, plantillas, importaciones, integraciones, API, seguridad y suscripción.",
+  summary: "Datos de la empresa, usuarios y permisos, tarifas, impuestos, plantillas, menú, inteligencia artificial, importaciones, API, seguridad y suscripción.",
   overview: [
-    "Configuración reúne todo lo que define cómo funciona tu empresa en Rentevent. Se abre desde el pie de la barra lateral y se organiza en pestañas: Empresa, Usuarios y roles, Tarifas, Impuestos y series, Plantillas, Suscripción, Importar, API y webhooks, Seguridad y datos e Integraciones.",
+    "Configuración reúne todo lo que define cómo funciona tu empresa en Rentevent. Se abre desde el pie de la barra lateral y se organiza en pestañas: Empresa, Usuarios y roles, Tarifas, Impuestos y series, Plantillas, Menú, Suscripción, Importar, Inteligencia artificial, API y webhooks, y Seguridad y datos.",
     "Casi todas las pestañas son exclusivas del Administrador. La pestaña Importar está disponible también para quien puede gestionar inventario (Jefe de almacén) o pedidos, proyectos y contactos (Comercial), y cada uno solo puede importar lo que su rol permite.",
     "Lo que configuras aquí se usa en el resto de la aplicación: los datos fiscales, el logotipo y el color de marca aparecen en presupuestos, facturas y albaranes; las tarifas calculan los precios de los pedidos; las reglas de funcionamiento afectan a la disponibilidad y a las opciones; y los permisos por campo deciden quién ve márgenes y costes.",
     "Tus datos personales (nombre, contraseña, verificación en dos pasos) no están aquí, sino en Perfil y seguridad.",
@@ -20,7 +20,6 @@ export const area: HelpArea = {
     { term: "Tramo de duración", definition: "Factor que multiplica la tarifa diaria de los artículos por día según los días de alquiler." },
     { term: "Clave de API", definition: "Credencial para que otros programas usen la API de Rentevent en nombre de tu empresa." },
     { term: "Webhook", definition: "Aviso automático que Rentevent envía a una URL cuando ocurre un evento, como un pedido confirmado." },
-    { term: "Modo simulado", definition: "Funcionamiento de un servicio externo sin conexión real: el resultado se registra pero no se envía ni se cobra." },
     { term: "Registro de auditoría", definition: "Historial de cada cambio en la empresa con su autor, fecha y campos modificados." },
   ],
   articles: [
@@ -359,64 +358,6 @@ export const area: HelpArea = {
         },
       ],
       notes: ["El Comercial puede importar clientes, proveedores y proyectos; el Jefe de almacén, inventario; el Administrador, todo."],
-    },
-    {
-      slug: "integraciones",
-      title: "Consultar el estado de las integraciones",
-      summary: "Comprueba qué servicios externos están conectados y cuáles funcionan en modo simulado.",
-      path: "/app/configuracion/integraciones",
-      roles: "Administrador",
-      steps: [
-        {
-          title: "Abre la pestaña",
-          text: "En **Configuración** pulsa **Integraciones**.",
-        },
-        {
-          title: "Revisa cada servicio",
-          text: "La tabla lista **Correo**, **Almacenamiento**, **Pagos**, **Mapas**, **WhatsApp**, **Asistente IA**, **Notificaciones push** y **Cola de trabajos**, con su **Modo**: **Conectado** o **Simulado**.",
-        },
-        {
-          title: "Entiende el modo simulado",
-          text: "La columna **En modo simulado** explica qué ocurre sin conexión real. Por ejemplo, los correos se guardan en el buzón de pruebas y el cambio de plan se activa sin cobro.",
-        },
-        {
-          title: "Activa un servicio",
-          text: "La columna **Variables** indica qué variables de entorno del despliegue hay que configurar. Por ejemplo, SMTP_URL y EMAIL_FROM para el correo, o ANTHROPIC_API_KEY y AI_MODEL para el asistente IA.",
-          tip: "Estas variables se configuran en el servidor donde está desplegado Rentevent, no desde esta pantalla.",
-        },
-      ],
-    },
-    {
-      slug: "clave-de-ia",
-      title: "Conectar la clave de IA de la empresa",
-      summary: "Activa el lector de facturas de gastos y el asistente con tu propia cuenta de Anthropic (Claude).",
-      path: "/app/configuracion/ia",
-      roles: "Administrador",
-      intro: "El lector de facturas y el asistente usan Claude, la inteligencia artificial de Anthropic. Con tu propia clave, el consumo se factura directamente a tu empresa: unos céntimos por factura leída.",
-      steps: [
-        {
-          title: "Crea la cuenta en Anthropic",
-          text: "Entra en console.anthropic.com con el correo de la empresa. En **Billing** añade una tarjeta y algo de crédito (con 10 € hay para cientos de facturas).",
-          tip: "Fija un límite de gasto mensual en Billing para no llevarte sorpresas.",
-        },
-        {
-          title: "Crea la clave",
-          text: "En **API keys** pulsa **Create key**, llámala «Rentevent» y cópiala. Empieza por «sk-ant-» y solo se muestra una vez.",
-        },
-        {
-          title: "Pégala en Rentevent",
-          text: "En **Configuración** › **Inteligencia artificial**, pega la clave y pulsa **Comprobar y guardar**. Se comprueba con Anthropic antes de guardarla.",
-        },
-        {
-          title: "Listo",
-          text: "En **Gastos** › **Nuevo gasto** aparece **Subir factura o foto**. Para cambiar la clave pulsa **Cambiar**; para dejar de usarla, **Desconectar**.",
-        },
-      ],
-      notes: [
-        "La clave se guarda cifrada. Después solo se ven su principio y su final, y nadie puede recuperarla entera desde Rentevent.",
-        "Si la clave deja de funcionar (revocada o sin saldo), el lector te avisa con el motivo y puedes seguir registrando gastos a mano.",
-        "Según las condiciones comerciales de Anthropic, los documentos enviados por la API no se usan para entrenar sus modelos.",
-      ],
     },
     {
       slug: "claves-de-api",

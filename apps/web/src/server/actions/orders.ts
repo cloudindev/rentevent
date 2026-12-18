@@ -28,6 +28,7 @@ import { AvailabilityConflictError, availableMap, checkOrderAvailability, reserv
 import { addDays, compositionSchema, dayKey, defaultConfiguration, quoteTotals, shortagesFor, tentDescription } from "@rentevent/core";
 import { materialOf, orderTotals, tentLabel, type TentLine, type WorkLine } from "@/lib/order-model";
 import { audit } from "../audit";
+import { companySender } from "../email-sender";
 import { tenantAction, UserError } from "../action";
 import type { AppContext } from "../context";
 import { autoProjectLeftEmpty, orderDeletion } from "../deletion";
@@ -377,6 +378,7 @@ export const sendQuote = tenantAction(
     const [o] = await tx.select().from(orders).where(eq(orders.id, q.orderId));
     const url = `${env.appUrl}/p/presupuesto/${q.publicToken}`;
     await sendEmail({
+      ...(await companySender(tx, ctx)),
       to,
       subject: `Presupuesto ${q.number} · ${o?.title ?? ""}`,
       html: emailLayout({ title: `Presupuesto ${q.number}`, body: `<p>${escapeHtml(message).replace(/\n/g, "<br/>")}</p>`, cta: { label: "Ver presupuesto y carpa en 3D", url }, footer: `${ctx.tenantName} · enviado con Rentevent` }),
