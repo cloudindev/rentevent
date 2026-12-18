@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Checkbox } from "@/components/ui/menu";
 import { checkSlug, registerCompany } from "@/server/actions/auth";
 
@@ -78,7 +79,7 @@ export function RegisterForm({ rootDomain, devOutbox }: { rootDomain: string; de
         <Input id="email" type="email" autoComplete="email" value={form.email} onChange={set("email")} />
       </Field>
       <Field label="Contraseña" htmlFor="password" error={errors.password} hint="Mínimo 10 caracteres">
-        <Input id="password" type="password" autoComplete="new-password" value={form.password} onChange={set("password")} />
+        <PasswordInput id="password" autoComplete="new-password" value={form.password} onChange={set("password")} />
       </Field>
       <label className="flex items-start gap-2 text-sm">
         <Checkbox className="mt-0.5" checked={form.terms} onCheckedChange={(v) => setForm((f) => ({ ...f, terms: v === true }))} aria-invalid={Boolean(errors.terms)} />

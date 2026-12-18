@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { acceptInvitation, signUpInvited } from "@/server/actions/auth";
 
 export function InvitationActions({ id, email, signedInAs }: { id: string; email: string; signedInAs: string | null }) {
@@ -58,7 +59,7 @@ export function InvitationActions({ id, email, signedInAs }: { id: string; email
         <Input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field label="Contraseña" htmlFor="pw" hint="Mínimo 10 caracteres">
-        <Input id="pw" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput id="pw" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <Button className="w-full" size="lg" disabled={pending}>

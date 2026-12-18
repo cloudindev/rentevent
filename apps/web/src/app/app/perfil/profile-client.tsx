@@ -9,6 +9,7 @@ import { StatusPill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Switch } from "@/components/ui/menu";
 import { formatDateTime } from "@/lib/utils";
 import { updateProfile } from "@/server/actions/users";
@@ -98,9 +99,9 @@ export function ProfileClient({ name, email, locale, twoFactor, currentSessionId
               });
             }}
           >
-            <Field label="Actual" htmlFor="pw-c"><Input id="pw-c" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-            <Field label="Nueva" htmlFor="pw-n"><Input id="pw-n" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
-            <Field label="Repite la nueva" htmlFor="pw-n2"><Input id="pw-n2" type="password" autoComplete="new-password" value={pw.next2} onChange={(e) => setPw({ ...pw, next2: e.target.value })} /></Field>
+            <Field label="Actual" htmlFor="pw-c"><PasswordInput id="pw-c" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+            <Field label="Nueva" htmlFor="pw-n"><PasswordInput id="pw-n" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+            <Field label="Repite la nueva" htmlFor="pw-n2"><PasswordInput id="pw-n2" autoComplete="new-password" value={pw.next2} onChange={(e) => setPw({ ...pw, next2: e.target.value })} /></Field>
             <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={pw.revoke} onCheckedChange={(v) => setPw({ ...pw, revoke: v })} /> Cerrar sesión en los demás dispositivos</label>
             <div className="flex justify-end"><Button disabled={pending || !pw.current}>Cambiar contraseña</Button></div>
           </form>
@@ -118,7 +119,7 @@ export function ProfileClient({ name, email, locale, twoFactor, currentSessionId
         <CardContent className="space-y-4">
           {!tf.setup && (
             <div className="flex flex-wrap items-end gap-3">
-              <Field label="Tu contraseña" htmlFor="tf-pw" className="min-w-56 flex-1"><Input id="tf-pw" type="password" autoComplete="current-password" value={tf.password} onChange={(e) => setTf({ ...tf, password: e.target.value })} /></Field>
+              <Field label="Tu contraseña" htmlFor="tf-pw" className="min-w-56 flex-1"><PasswordInput id="tf-pw" autoComplete="current-password" value={tf.password} onChange={(e) => setTf({ ...tf, password: e.target.value })} /></Field>
               {tf.enabled ? (
                 <Button
                   variant="outline"

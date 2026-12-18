@@ -7,7 +7,8 @@ import { StatusPill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { formatDate } from "@/lib/utils";
 import { removeAiKey, saveAiKey } from "@/server/actions/settings";
 
@@ -101,9 +102,8 @@ export function AiKeyForm({ current, platform }: { current: Current; platform: b
             }}
           >
             <Field label="Clave de API" htmlFor="ai-key" error={error} className="min-w-64 flex-1">
-              <Input
+              <PasswordInput
                 id="ai-key"
-                type="password"
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="sk-ant-api03-…"

@@ -5,7 +5,8 @@ import { Suspense, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { AuthSplit } from "@/components/auth-split";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 function ResetForm() {
   const params = useSearchParams();
@@ -33,10 +34,10 @@ function ResetForm() {
       }}
     >
       <Field label="Nueva contraseña" htmlFor="pw">
-        <Input id="pw" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        <PasswordInput id="pw" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
       </Field>
       <Field label="Repite la contraseña" htmlFor="pw2">
-        <Input id="pw2" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+        <PasswordInput id="pw2" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
       </Field>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <Button className="w-full" size="lg" disabled={!token}>
