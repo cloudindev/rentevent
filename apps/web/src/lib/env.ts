@@ -29,7 +29,11 @@ export const env = {
   geocoder: v("GEOCODER_URL") ?? null,
   whatsapp: v("WHATSAPP_TOKEN") ? { token: v("WHATSAPP_TOKEN")!, phoneNumberId: v("WHATSAPP_PHONE_NUMBER_ID") ?? "" } : null,
   anthropicKey: v("ANTHROPIC_API_KEY"),
+  /** API host override (proxy or gateway), as the Anthropic SDKs read it */
+  anthropicBaseUrl: (v("ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com").replace(/\/+$/, ""),
   aiModel: v("AI_MODEL") ?? "claude-sonnet-5-5",
+  /** model that reads supplier invoices (accuracy first: amounts and tax ids end up in the books) */
+  ocrModel: v("AI_OCR_MODEL") ?? "claude-opus-5-5",
   vapid: v("VAPID_PUBLIC_KEY") ? { publicKey: v("VAPID_PUBLIC_KEY")!, privateKey: v("VAPID_PRIVATE_KEY") ?? "", subject: v("VAPID_SUBJECT") ?? "mailto:soporte@rentevent.es" } : null,
   demoMode: v("DEMO_MODE") !== "false",
 };
@@ -42,6 +46,7 @@ export const serviceModes = (): Record<string, ServiceMode> => ({
   Mapas: env.geocoder ? "real" : "simulado",
   WhatsApp: env.whatsapp ? "real" : "simulado",
   "Asistente IA": env.anthropicKey ? "real" : "simulado",
+  "Lector de facturas": env.anthropicKey ? "real" : "simulado",
   "Notificaciones push": env.vapid ? "real" : "simulado",
   "Cola de trabajos": env.redisUrl ? "real" : "simulado",
 });

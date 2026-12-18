@@ -132,6 +132,8 @@ export async function listPurchases(tx: Tx, f: { estado?: string; categoria?: st
       supplierName: contacts.name,
       supplierTaxId: contacts.taxId,
       projectName: projects.name,
+      // the supplier invoice attached to the purchase (read with the invoice reader or uploaded)
+      attachmentKey: sql<string | null>`(select f.key from files f where f.entity = 'purchase' and f.entity_id = "purchases"."id"::text order by f.created_at desc limit 1)`,
     })
     .from(purchases)
     .leftJoin(contacts, eq(contacts.id, purchases.supplierId))

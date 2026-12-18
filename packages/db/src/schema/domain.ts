@@ -713,6 +713,8 @@ export const purchases = pgTable("purchases", {
   category: text("category").notNull().default("general"),
   base: money("base").notNull().default(0),
   vat: money("vat").notNull().default(0),
+  /** IRPF withheld from a professional's invoice (paid to Hacienda, modelo 111): total = base + vat - withholding */
+  withholding: money("withholding").notNull().default(0),
   total: money("total").notNull().default(0),
   status: text("status").notNull().default("pendiente"),
   paidOn: date("paid_on"),

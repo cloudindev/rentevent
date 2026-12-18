@@ -1,7 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { and, bankAccounts, bankMovements, eq, invoiceSeries, invoices, purchases, subrentals, tenantSettings, type Tx } from "@rentevent/db";
+import { and, bankAccounts, bankMovements, contactAddresses, contacts, eq, files, invoiceSeries, invoices, purchases, subrentals, tenantSettings, type Tx } from "@rentevent/db";
+import { normalizeTaxId } from "@/lib/tax-id";
 import { sendEmail, emailLayout, escapeHtml } from "@/lib/adapters/email";
 import { tenantAction, UserError, zOptText } from "../action";
 import { audit } from "../audit";
@@ -224,10 +225,36 @@ const purchaseSchema = z.object({
   category: z.enum(["general", "subalquiler", "mantenimiento", "transporte", "personal", "material", "seguros", "suministros"]),
   base: z.coerce.number().min(-1e8).max(1e8),
   vatRate: z.coerce.number().min(0, "IVA no válido").max(30, "IVA no válido"),
+  /** VAT amount as printed (invoices mixing several rates); otherwise base × rate */
+  vat: z.coerce.number().min(-1e8).max(1e8).nullable().optional(),
+  /** IRPF withheld (positive): total = base + vat - withholding */
+  withholding: z.coerce.number().min(0, "Retención no válida").max(1e8).default(0),
+  /** supplier read from the invoice that is not in the contacts yet */
+  newSupplier: z.object({ name: z.string().trim().min(2).max(200), legalName: zOptText(200), taxId: zOptText(20), address: zOptText(300) }).nullable().optional(),
+  /** original document uploaded by the invoice reader */
+  attachment: z.object({ key: z.string().max(300), name: z.string().max(200), contentType: z.string().max(100), size: z.number().int().min(1).max(10_000_000) }).nullable().optional(),
 });
 
 export const savePurchaseAction = tenantAction(purchaseSchema, "finanzas", async (input, tx, ctx) => {
-  const vat = Math.round(input.base * input.vatRate) / 100;
+  const vat = input.vat != null ? Math.round(input.vat * 100) / 100 : Math.round(input.base * input.vatRate) / 100;
+  // a VAT amount can't exceed the highest rate (21 %) of the base: catches a mistyped figure
+  if (input.vat != null && Math.abs(vat) > Math.abs(input.base) * 0.21 + 0.05) throw new UserError("El IVA es mayor que el 21 % de la base: revisa los importes");
+  const withholding = Math.round(input.withholding * 100) / 100;
+  if (withholding > Math.abs(input.base) + 0.005) throw new UserError("La retención no puede ser mayor que la base");
+  if (input.attachment && !input.attachment.key.startsWith(`${ctx.tenantId}/gastos/`)) throw new UserError("Archivo adjunto no válido");
+  let supplierId = input.supplierId;
+  if (!supplierId && input.newSupplier) {
+    const taxId = input.newSupplier.taxId ? normalizeTaxId(input.newSupplier.taxId) : null;
+    // reuse a supplier with the same tax id (created meanwhile, or archived)
+    const [same] = taxId ? await tx.select({ id: contacts.id }).from(contacts).where(and(eq(contacts.kind, "proveedor"), eq(contacts.taxId, taxId))).limit(1) : [];
+    if (same) supplierId = same.id;
+    else {
+      const [c] = await tx.insert(contacts).values({ kind: "proveedor", name: input.newSupplier.name, legalName: input.newSupplier.legalName ?? null, taxId }).returning({ id: contacts.id });
+      supplierId = c!.id;
+      if (input.newSupplier.address) await tx.insert(contactAddresses).values({ contactId: supplierId, line1: input.newSupplier.address, isDefault: true });
+      await audit(tx, ctx, "contact", supplierId, "crear", { proveedor: input.newSupplier.name, desde: "lector de facturas" });
+    }
+  }
   let projectId = input.projectId;
   if (input.subrentalId) {
     const [sub] = await tx.select().from(subrentals).where(eq(subrentals.id, input.subrentalId));
@@ -238,7 +265,7 @@ export const savePurchaseAction = tenantAction(purchaseSchema, "finanzas", async
   }
   const values = {
     kind: input.kind,
-    supplierId: input.supplierId,
+    supplierId,
     projectId,
     subrentalId: input.subrentalId,
     number: input.number,
@@ -248,7 +275,8 @@ export const savePurchaseAction = tenantAction(purchaseSchema, "finanzas", async
     category: input.subrentalId ? "subalquiler" : input.category,
     base: input.base,
     vat,
-    total: Math.round((input.base + vat) * 100) / 100,
+    withholding,
+    total: Math.round((input.base + vat - withholding) * 100) / 100,
   };
   if (input.id) {
     const [before] = await tx.select().from(purchases).where(eq(purchases.id, input.id));
@@ -260,14 +288,21 @@ export const savePurchaseAction = tenantAction(purchaseSchema, "finanzas", async
     }
     await tx.update(purchases).set(values).where(eq(purchases.id, input.id));
     await audit(tx, ctx, "purchase", input.id, "editar", { total: { de: before.total, a: values.total } });
+    if (input.attachment) await attachPurchaseFile(tx, ctx, input.id, input.attachment);
   } else {
     const [row] = await tx.insert(purchases).values(values).returning();
-    await audit(tx, ctx, "purchase", row!.id, "crear", { concepto: input.concept, total: values.total });
+    await audit(tx, ctx, "purchase", row!.id, "crear", { concepto: input.concept, total: values.total, ...(input.attachment ? { leidaConIA: true } : {}) });
+    if (input.attachment) await attachPurchaseFile(tx, ctx, row!.id, input.attachment);
   }
   revalidatePath("/app/compras");
   revalidatePath("/app/finanzas");
   return null;
 });
+
+async function attachPurchaseFile(tx: Tx, ctx: { user: { id: string } }, purchaseId: string, a: { key: string; name: string; contentType: string; size: number }) {
+  const [exists] = await tx.select({ id: files.id }).from(files).where(and(eq(files.entity, "purchase"), eq(files.entityId, purchaseId), eq(files.key, a.key)));
+  if (!exists) await tx.insert(files).values({ entity: "purchase", entityId: purchaseId, name: a.name, key: a.key, contentType: a.contentType, size: a.size, uploadedBy: ctx.user.id });
+}
 
 export const deletePurchaseAction = tenantAction(z.object({ id: z.string().uuid() }), "finanzas", async (input, tx, ctx) => {
   const [p] = await tx.select().from(purchases).where(eq(purchases.id, input.id));

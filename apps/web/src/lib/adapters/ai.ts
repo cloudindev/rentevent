@@ -10,7 +10,7 @@ export type AssistantReply = { text: string; links: { label: string; href: strin
 
 export const aiProvider = (): "anthropic" | "simulado" => (env.anthropicKey ? "anthropic" : "simulado");
 
-const API_URL = "https://api.anthropic.com/v1/messages";
+const API_URL = `${env.anthropicBaseUrl}/v1/messages`;
 const API_VERSION = "2026-10-21";
 /** Models that accept the server-side refusal fallback parameter. */
 const FALLBACK_MODELS = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
@@ -29,10 +29,23 @@ function systemPrompt(ctx: AppContext) {
 }
 
 type ContentBlock = { type: string; text?: string; id?: string; name?: string; input?: unknown; [k: string]: unknown };
-type ApiResponse = { content: ContentBlock[]; stop_reason: string | null; stop_details?: { category?: string | null } | null };
+export type ApiResponse = { content: ContentBlock[]; stop_reason: string | null; stop_details?: { category?: string | null } | null; model?: string };
 
-async function callApi(body: Record<string, unknown>, fallback: boolean): Promise<ApiResponse> {
-  const res = await fetch(API_URL, {
+/** HTTP error from the Messages API; `status` 0 means the request never got an answer (network, timeout). */
+export class ClaudeApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfter: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+async function callApi(body: Record<string, unknown>, fallback: boolean, timeoutMs = 120_000): Promise<ApiResponse> {
+  let res: Response;
+  try {
+    res = await fetch(API_URL, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -41,13 +54,38 @@ async function callApi(body: Record<string, unknown>, fallback: boolean): Promis
       ...(fallback ? { "anthropic-beta": "server-side-fallback-2026-07-01" } : {}),
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(120_000),
-  });
+    signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    throw new ClaudeApiError(`Claude API sin respuesta: ${e instanceof Error ? e.message : String(e)}`, 0);
+  }
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
-    throw new Error(`Claude API ${res.status}: ${detail.slice(0, 300)}`);
+    const ra = Number(res.headers.get("retry-after"));
+    throw new ClaudeApiError(`Claude API ${res.status}: ${detail.slice(0, 300)}`, res.status, Number.isFinite(ra) && ra > 0 ? ra : null);
   }
   return (await res.json()) as ApiResponse;
+}
+
+/**
+ * One Messages API request for single-shot tasks (document reading…), with the refusal
+ * fallback where the model supports it and retries on rate limits, overload, server
+ * errors and network failures (not on 4xx request errors, which would fail again).
+ */
+export async function claudeRequest(body: Record<string, unknown> & { model: string }, opts: { timeoutMs?: number; retries?: number } = {}): Promise<ApiResponse> {
+  if (!env.anthropicKey) throw new ClaudeApiError("Falta ANTHROPIC_API_KEY", 401);
+  const fallback = FALLBACK_MODELS.has(body.model);
+  const retries = opts.retries ?? 2;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await callApi({ ...body, ...(fallback ? { fallbacks: "default" } : {}) }, fallback, opts.timeoutMs);
+    } catch (e) {
+      const retryable = e instanceof ClaudeApiError && (e.status === 0 || e.status === 408 || e.status === 409 || e.status === 429 || e.status >= 500);
+      if (!retryable || attempt >= retries) throw e;
+      const wait = Math.min(20, (e as ClaudeApiError).retryAfter ?? 2 * 3 ** attempt);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+    }
+  }
 }
 
 /** Manual Messages API tool-use loop with plain fetch. */

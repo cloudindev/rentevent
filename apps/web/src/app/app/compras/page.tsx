@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download, ShoppingCart } from "lucide-react";
+import { Download, Paperclip, ShoppingCart } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty";
@@ -9,6 +9,7 @@ import { FilterBar } from "@/components/finance/filter-bar";
 import { PurchaseDialog, PurchaseRowActions, type PurchaseValue } from "@/components/finance/purchase-dialog";
 import { Kpi, PURCHASE_CATEGORIES, PurchaseStatus } from "@/components/finance/status";
 import { formatDate, formatEUR } from "@/lib/utils";
+import { env } from "@/lib/env";
 import { tenantDb } from "@/server/context";
 import { todayMadrid } from "@/server/finance/calc";
 import { listPurchases, purchaseFormOptions } from "@/server/finance/queries";
@@ -36,7 +37,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             <Download /> Libro de recibidas
           </a>
         </Button>
-        <PurchaseDialog options={options} />
+        <PurchaseDialog options={options} reader={Boolean(env.anthropicKey)} />
       </PageHeader>
       <PageBody>
         <div className="grid gap-3 sm:grid-cols-4">
@@ -74,7 +75,10 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
               </TR>
             </THead>
             <TBody>
-              {rows.map(({ p, supplierName, projectName }) => {
+              {rows.map(({ p, supplierName, projectName, attachmentKey }) => {
+                const base = Number(p.base);
+                const vat = Number(p.vat);
+                const rate = base ? Math.round((vat / base) * 100) : 21;
                 const value: PurchaseValue = {
                   id: p.id,
                   kind: p.kind as PurchaseValue["kind"],
@@ -86,21 +90,41 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                   dueDate: p.dueDate ?? "",
                   concept: p.concept,
                   category: (p.category in PURCHASE_CATEGORIES ? p.category : "general") as PurchaseValue["category"],
-                  base: Number(p.base),
-                  vatRate: Number(p.base) ? Math.round((Number(p.vat) / Number(p.base)) * 100) : 21,
+                  base,
+                  vatRate: rate,
+                  // keep the VAT as stored when no single rate reproduces it (invoices with several rates)
+                  vat: Math.abs(Math.round(base * rate) / 100 - vat) < 0.005 ? null : vat,
+                  withholding: Number(p.withholding),
+                  attachmentKey,
                 };
                 return (
                   <TR key={p.id}>
                     <TD className="whitespace-nowrap tabular">{formatDate(p.issueDate)}</TD>
                     <TD className="max-w-44 truncate" title={supplierName ?? undefined}>{supplierName ?? "—"}</TD>
                     <TD className="min-w-56">
-                      <span className="line-clamp-2">{p.concept}</span>
-                      {p.number && <span className="text-xs text-muted-foreground">{p.number}</span>}
+                      <span className="line-clamp-2">
+                        {attachmentKey && (
+                          <a href={`/api/files/${attachmentKey.split("/").map(encodeURIComponent).join("/")}`} target="_blank" rel="noreferrer" className="mr-1 inline-flex align-[-2px] text-muted-foreground hover:text-foreground" aria-label="Ver la factura del proveedor" title="Ver la factura del proveedor">
+                            <Paperclip className="size-3.5" />
+                          </a>
+                        )}
+                        {p.concept}
+                      </span>
+                      {(p.number || p.kind === "ticket") && (
+                        <span className="text-xs text-muted-foreground">
+                          {p.kind === "ticket" ? "Simplificada" : ""}
+                          {p.kind === "ticket" && p.number ? " · " : ""}
+                          {p.number}
+                        </span>
+                      )}
                     </TD>
                     <TD className="text-muted-foreground">{PURCHASE_CATEGORIES[p.category] ?? p.category}</TD>
                     <TD className="max-w-44 truncate">{p.projectId ? <Link className="hover:underline" href={`/app/proyectos/${p.projectId}`}>{projectName}</Link> : "—"}</TD>
                     <TD className="text-right tabular">{formatEUR(Number(p.base))}</TD>
-                    <TD className="text-right tabular font-medium">{formatEUR(Number(p.total))}</TD>
+                    <TD className="text-right tabular font-medium">
+                      {formatEUR(Number(p.total))}
+                      {Number(p.withholding) > 0 && <span className="block text-xs font-normal text-muted-foreground">ret. {formatEUR(Number(p.withholding))}</span>}
+                    </TD>
                     <TD>
                       <PurchaseStatus status={p.status} />
                     </TD>

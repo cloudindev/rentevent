@@ -390,7 +390,7 @@ export const area: HelpArea = {
         },
         {
           title: "Elige tipo y proveedor",
-          text: "En **Tipo** elige **Factura de proveedor**, **Gasto** o **Ticket**, y selecciona el **Proveedor** (o **Sin proveedor**).",
+          text: "En **Tipo** elige **Factura**, **Simplificada (ticket)** o **Gasto sin factura**, y selecciona el **Proveedor** (o **Sin proveedor**).",
         },
         {
           title: "Describe el gasto",
@@ -406,12 +406,47 @@ export const area: HelpArea = {
         },
         {
           title: "Indica importes y guarda",
-          text: "Escribe la **Base imponible**, elige el **IVA** y comprueba el **Total**. Pulsa **Guardar**.",
+          text: "Escribe la **Base imponible**, elige el **Tipo de IVA** (la **Cuota de IVA** se calcula sola; con **Varios tipos** escribes la suma de las cuotas) y, si es la factura de un profesional, la **Retención IRPF**. Comprueba el **Total** y pulsa **Guardar**.",
         },
       ],
       notes: [
         "Usa el lápiz de cada fila para editar un gasto. Solo se pueden borrar los gastos pendientes, no los pagados.",
         "En un gasto pagado con un movimiento bancario conciliado no se puede cambiar el importe: primero pulsa **Deshacer conciliación** en ese movimiento en Tesorería (el gasto vuelve a pendiente), corrige el gasto y vuelve a pagarlo o conciliarlo.",
+      ],
+    },
+    {
+      slug: "leer-factura-de-gasto",
+      title: "Rellenar un gasto desde la factura (lector de facturas)",
+      summary: "Sube el PDF o una foto de la factura del proveedor y el gasto se rellena solo, con las comprobaciones hechas.",
+      path: "/app/compras",
+      roles: "Administrador",
+      intro: "El lector usa inteligencia artificial para leer la factura y la comprueba antes de rellenar el formulario. Nada se guarda sin que lo revises.",
+      steps: [
+        { title: "Abre el formulario", text: "En **Gastos** pulsa **Nuevo gasto**." },
+        {
+          title: "Sube la factura",
+          text: "Pulsa **Subir factura o foto** (o arrastra el archivo al recuadro). Vale un PDF o una foto JPG, PNG o WEBP de hasta 4 MB; desde el móvil puedes hacer la foto en ese momento.",
+          tip: "Para las fotos: factura entera, plana, con buena luz y sin sombras. Las fotos grandes se reducen solas antes de enviarlas.",
+        },
+        {
+          title: "Revisa lo que ha leído",
+          text: "En unos segundos se rellenan el tipo, el proveedor, el número, las fechas, el concepto, la categoría y los importes. Encima verás las comprobaciones: en verde lo que cuadra, en ámbar lo que conviene revisar y en rojo lo que es un problema.",
+        },
+        {
+          title: "Factura completa o simplificada",
+          text: "El lector distingue la factura completa de la simplificada (ticket). Si una simplificada no lleva tu NIF o no desglosa el IVA, ese IVA no es deducible: queda marcado **IVA no deducible: súmalo a la base del gasto** para que el coste sea el total pagado.",
+        },
+        {
+          title: "Proveedor",
+          text: "Si el proveedor ya está en tus contactos (mismo NIF o mismo nombre), se elige solo. Si no, queda marcado **Crear el proveedor … al guardar**, con su NIF, razón social y dirección.",
+        },
+        { title: "Guarda", text: "Corrige lo que haga falta y pulsa **Guardar**. La factura original queda adjunta: en la lista de gastos, el clip junto al concepto la abre." },
+      ],
+      notes: [
+        "Comprobaciones que hace: que base + IVA − retención den el total, que cada cuota de IVA corresponda a su base, la letra o el dígito de control del NIF del proveedor, que la factura esté a nombre de tu empresa, fechas futuras o de más de 4 años, y si esa factura del mismo proveedor ya está registrada.",
+        "Avisa también si el documento es un albarán, una proforma o un presupuesto (no sirven para justificar el gasto), si es un abono, si lleva retención de IRPF o si los importes no están en euros.",
+        "Si el documento no se puede leer (foto borrosa, PDF con contraseña, servicio saturado), te lo dice y puedes rellenar el gasto a mano.",
+        "Cada lectura queda registrada en la auditoría.",
       ],
     },
     {
