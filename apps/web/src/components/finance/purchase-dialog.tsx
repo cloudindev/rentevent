@@ -111,8 +111,11 @@ const CHECK_STYLE: Record<Check["level"], { icon: typeof CheckCircle2; cls: stri
   error: { icon: XCircle, cls: "text-danger" },
 };
 
-/** `reader`: the invoice reader is available (AI configured); new purchases can then be filled from the invoice. */
-export function PurchaseDialog({ options, value, trigger, reader = false }: { options: PurchaseOptions; value?: PurchaseValue; trigger?: React.ReactNode; reader?: boolean }) {
+/**
+ * `reader`: new purchases can be filled from the supplier invoice. `enabled` when the company has an AI key
+ * (its own or the platform's); otherwise the box explains how to connect one (`canConfigure`: the user may do it).
+ */
+export function PurchaseDialog({ options, value, trigger, reader }: { options: PurchaseOptions; value?: PurchaseValue; trigger?: React.ReactNode; reader?: { enabled: boolean; canConfigure: boolean } }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<PurchaseValue>(value ?? blank());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -209,7 +212,24 @@ export function PurchaseDialog({ options, value, trigger, reader = false }: { op
             <DialogDescription>Imputa el coste a un proyecto para verlo en su rentabilidad.</DialogDescription>
           </DialogHeader>
 
-          {!f.id && reader && (
+          {!f.id && reader && !reader.enabled && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed bg-subtle p-3 text-sm">
+              <ScanText className="size-5 text-muted-foreground" />
+              <p className="min-w-0 flex-1">
+                <span className="font-medium">Rellena el gasto con una foto de la factura.</span>{" "}
+                <span className="text-muted-foreground">
+                  {reader.canConfigure ? "Para activarlo, conecta la clave de IA de tu empresa." : "Pide a un administrador que conecte la clave de IA de la empresa en Configuración › Inteligencia artificial."}
+                </span>
+              </p>
+              {reader.canConfigure && (
+                <Button asChild size="sm" variant="outline">
+                  <a href="/app/configuracion/ia">Activar</a>
+                </Button>
+              )}
+            </div>
+          )}
+
+          {!f.id && reader?.enabled && (
             <div
               className={`rounded-xl border border-dashed p-3 text-sm transition-colors ${dragging ? "border-primary bg-brand-50 dark:bg-brand-950" : "bg-subtle"}`}
               onDragOver={(e) => (e.preventDefault(), setDragging(true))}

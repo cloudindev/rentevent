@@ -5,6 +5,7 @@ import { z } from "zod";
 import { aiMessages, and, asc, eq, withTenant } from "@rentevent/db";
 import { runAssistant, type ChatTurn } from "@/lib/adapters/ai";
 import { getAppContext } from "../context";
+import { aiKeyFor } from "../secrets";
 
 export type ChatMessageView = { id: string; role: "user" | "assistant"; content: string; links: { label: string; href: string }[]; createdAt: string };
 
@@ -15,15 +16,18 @@ export async function sendAssistantMessage(input: { conversationId: string | nul
   if (!parsed.success) return { ok: false, error: "Escribe una pregunta (máximo 2000 caracteres)." };
   const conversationId = parsed.data.conversationId ?? randomUUID();
   const history = await withTenant(ctx.tenantId, async (tx) => {
+    const ai = await aiKeyFor(tx, ctx.tenantId);
+    if (!ai) return null;
     const rows = await tx
       .select({ role: aiMessages.role, content: aiMessages.content })
       .from(aiMessages)
       .where(and(eq(aiMessages.conversationId, conversationId), eq(aiMessages.userId, ctx.user.id)))
       .orderBy(asc(aiMessages.createdAt));
     await tx.insert(aiMessages).values({ userId: ctx.user.id, conversationId, role: "user", content: parsed.data.text });
-    return rows as ChatTurn[];
+    return { rows: rows as ChatTurn[], ai };
   });
-  const reply = await runAssistant(ctx, history, parsed.data.text);
+  if (!history) return { ok: false, error: "El asistente necesita la clave de IA de la empresa. Conéctala en Configuración › Inteligencia artificial." };
+  const reply = await runAssistant(ctx, history.rows, parsed.data.text, history.ai);
   const [row] = await withTenant(ctx.tenantId, (tx) =>
     tx
       .insert(aiMessages)

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowUp, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUp, KeyRound, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn, formatDateTime, initials } from "@/lib/utils";
@@ -18,7 +18,20 @@ const SUGGESTIONS = [
   "Crea un pedido de una carpa 10x20 para el 12 de diciembre para Hotel Playa Mayor",
 ];
 
-export function AssistantChat({ conversations, activeId, initial, firstName }: { conversations: { id: string; title: string; updatedAt: string }[]; activeId: string | null; initial: ChatMessageView[]; firstName: string }) {
+/** `setup`: the company has no AI key yet; the chat shows how to connect one instead of the suggestions. */
+export function AssistantChat({
+  conversations,
+  activeId,
+  initial,
+  firstName,
+  setup,
+}: {
+  conversations: { id: string; title: string; updatedAt: string }[];
+  activeId: string | null;
+  initial: ChatMessageView[];
+  firstName: string;
+  setup: { canConfigure: boolean } | null;
+}) {
   const router = useRouter();
   const [messages, setMessages] = useState(initial);
   const [conversationId, setConversationId] = useState(activeId);
@@ -86,7 +99,29 @@ export function AssistantChat({ conversations, activeId, initial, firstName }: {
       <section className="flex min-h-0 flex-col">
         <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8" aria-live="polite">
           <div className="mx-auto max-w-3xl space-y-5">
-            {messages.length === 0 && (
+            {setup && (
+              <div className="mx-auto mt-8 max-w-xl rounded-2xl border bg-card p-6 text-center">
+                <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-brand-50 dark:bg-brand-950">
+                  <Sparkles className="size-5 text-brand-600" />
+                </div>
+                <h2 className="mt-3 text-xl font-semibold">Activa el asistente de IA</h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Pregunta en lenguaje natural qué carpa puedes montar, quién está libre, el stock de un artículo o cuánto has facturado, y pide borradores de pedido. Funciona con Claude, la IA de
+                  Anthropic, conectando la cuenta de tu empresa: cuesta unos céntimos por consulta.
+                </p>
+                {setup.canConfigure ? (
+                  <Button asChild className="mt-5">
+                    <Link href="/app/configuracion/ia">
+                      <KeyRound /> Conectar la clave de IA
+                    </Link>
+                  </Button>
+                ) : (
+                  <p className="mt-5 text-sm font-medium">Pide a un administrador que la conecte en Configuración › Inteligencia artificial.</p>
+                )}
+                <p className="mt-3 text-xs text-muted-foreground">Con la misma clave se activa también el lector de facturas de gastos.</p>
+              </div>
+            )}
+            {!setup && messages.length === 0 && (
               <div className="pt-8 text-center">
                 <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-brand-50 dark:bg-brand-950">
                   <Sparkles className="size-5 text-brand-600" />
@@ -155,11 +190,12 @@ export function AssistantChat({ conversations, activeId, initial, firstName }: {
                 }
               }}
               rows={1}
-              placeholder="Pregunta algo… (Intro para enviar)"
+              placeholder={setup ? "Conecta la clave de IA para preguntar al asistente" : "Pregunta algo… (Intro para enviar)"}
+              disabled={!!setup}
               aria-label="Mensaje para el asistente"
               className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none"
             />
-            <Button size="icon" aria-label="Enviar" disabled={pending || !text.trim()}>
+            <Button size="icon" aria-label="Enviar" disabled={!!setup || pending || !text.trim()}>
               <ArrowUp />
             </Button>
           </div>

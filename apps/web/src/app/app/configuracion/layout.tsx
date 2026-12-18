@@ -15,6 +15,7 @@ export default async function SettingsLayout({ children }: { children: React.Rea
     { href: "/app/configuracion/plantillas", label: "Plantillas", show: admin },
     { href: "/app/configuracion/suscripcion", label: "Suscripción", show: admin },
     { href: "/app/configuracion/importar", label: "Importar", show: can(ctx.role, "inventario") || can(ctx.role, "comercial") },
+    { href: "/app/configuracion/ia", label: "Inteligencia artificial", show: admin },
     { href: "/app/configuracion/api", label: "API y webhooks", show: admin },
     { href: "/app/configuracion/seguridad", label: "Seguridad y datos", show: admin },
     { href: "/app/configuracion/integraciones", label: "Integraciones", show: admin },

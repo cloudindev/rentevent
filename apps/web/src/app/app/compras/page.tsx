@@ -9,8 +9,9 @@ import { FilterBar } from "@/components/finance/filter-bar";
 import { PurchaseDialog, PurchaseRowActions, type PurchaseValue } from "@/components/finance/purchase-dialog";
 import { Kpi, PURCHASE_CATEGORIES, PurchaseStatus } from "@/components/finance/status";
 import { formatDate, formatEUR } from "@/lib/utils";
-import { env } from "@/lib/env";
+import { can } from "@/lib/permissions";
 import { tenantDb } from "@/server/context";
+import { aiKeyFor } from "@/server/secrets";
 import { todayMadrid } from "@/server/finance/calc";
 import { listPurchases, purchaseFormOptions } from "@/server/finance/queries";
 
@@ -20,9 +21,9 @@ type SP = { estado?: string; categoria?: string; q?: string; desde?: string; has
 
 export default async function PurchasesPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const { rows, options } = await tenantDb(async (tx) => {
+  const { rows, options, reader } = await tenantDb(async (tx, ctx) => {
     const [rows, options] = await Promise.all([listPurchases(tx, sp), purchaseFormOptions(tx)]);
-    return { rows, options };
+    return { rows, options, reader: { enabled: Boolean(await aiKeyFor(tx, ctx.tenantId)), canConfigure: can(ctx.role, "configuracion") } };
   }, "finanzas");
   const today = todayMadrid();
   const pending = rows.filter((r) => r.p.status !== "pagada");
@@ -37,7 +38,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             <Download /> Libro de recibidas
           </a>
         </Button>
-        <PurchaseDialog options={options} reader={Boolean(env.anthropicKey)} />
+        <PurchaseDialog options={options} reader={reader} />
       </PageHeader>
       <PageBody>
         <div className="grid gap-3 sm:grid-cols-4">

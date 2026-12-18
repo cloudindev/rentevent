@@ -12,6 +12,8 @@ export const env = {
   appUrl: v("APP_URL") ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"),
   rootDomain: v("ROOT_DOMAIN") ?? "localhost:3000",
   authSecret: v("AUTH_SECRET") ?? "rentevent-dev-secret-change-me-0123456789abcdef",
+  /** encrypts the credentials companies connect themselves (tenant_secrets); defaults to AUTH_SECRET */
+  secretsKey: v("SECRETS_KEY") ?? v("AUTH_SECRET") ?? "rentevent-dev-secret-change-me-0123456789abcdef",
   cronSecret: v("CRON_SECRET") ?? "dev-cron-secret",
   redisUrl: v("REDIS_URL"),
   smtpUrl: v("SMTP_URL"),

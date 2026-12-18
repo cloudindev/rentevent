@@ -370,6 +370,38 @@ export const area: HelpArea = {
       ],
     },
     {
+      slug: "clave-de-ia",
+      title: "Conectar la clave de IA de la empresa",
+      summary: "Activa el lector de facturas de gastos y el asistente con tu propia cuenta de Anthropic (Claude).",
+      path: "/app/configuracion/ia",
+      roles: "Administrador",
+      intro: "El lector de facturas y el asistente usan Claude, la inteligencia artificial de Anthropic. Con tu propia clave, el consumo se factura directamente a tu empresa: unos céntimos por factura leída.",
+      steps: [
+        {
+          title: "Crea la cuenta en Anthropic",
+          text: "Entra en console.anthropic.com con el correo de la empresa. En **Billing** añade una tarjeta y algo de crédito (con 10 € hay para cientos de facturas).",
+          tip: "Fija un límite de gasto mensual en Billing para no llevarte sorpresas.",
+        },
+        {
+          title: "Crea la clave",
+          text: "En **API keys** pulsa **Create key**, llámala «Rentevent» y cópiala. Empieza por «sk-ant-» y solo se muestra una vez.",
+        },
+        {
+          title: "Pégala en Rentevent",
+          text: "En **Configuración** › **Inteligencia artificial**, pega la clave y pulsa **Comprobar y guardar**. Se comprueba con Anthropic antes de guardarla.",
+        },
+        {
+          title: "Listo",
+          text: "En **Gastos** › **Nuevo gasto** aparece **Subir factura o foto**. Para cambiar la clave pulsa **Cambiar**; para dejar de usarla, **Desconectar**.",
+        },
+      ],
+      notes: [
+        "La clave se guarda cifrada. Después solo se ven su principio y su final, y nadie puede recuperarla entera desde Rentevent.",
+        "Si la clave deja de funcionar (revocada o sin saldo), el lector te avisa con el motivo y puedes seguir registrando gastos a mano.",
+        "Según las condiciones comerciales de Anthropic, los documentos enviados por la API no se usan para entrenar sus modelos.",
+      ],
+    },
+    {
       slug: "claves-de-api",
       title: "Crear y revocar claves de API",
       summary: "Conecta tu ERP, tu web u otras herramientas con la API de Rentevent.",

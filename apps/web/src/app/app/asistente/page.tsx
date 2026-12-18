@@ -2,8 +2,9 @@ import { Sparkles } from "lucide-react";
 import { aiMessages, and, asc, desc, eq } from "@rentevent/db";
 import { PageHeader } from "@/components/app/page-header";
 import { StatusPill } from "@/components/ui/badge";
-import { aiProvider } from "@/lib/adapters/ai";
+import { can } from "@/lib/permissions";
 import { tenantDb } from "@/server/context";
+import { aiKeyFor } from "@/server/secrets";
 import type { ChatMessageView } from "@/server/actions/ai";
 import { AssistantChat } from "./chat";
 
@@ -35,15 +36,16 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         (m): ChatMessageView => ({ id: m.id, role: m.role as "user", content: m.content, links: ((m.data as { links?: ChatMessageView["links"] } | null)?.links ?? []), createdAt: m.createdAt.toISOString() }),
       ),
       name: ctx.user.name.split(" ")[0] ?? "",
+      connected: Boolean(await aiKeyFor(tx, ctx.tenantId)),
+      canConfigure: can(ctx.role, "configuracion"),
     };
   });
-  const provider = aiProvider();
   return (
     <>
       <PageHeader icon={Sparkles} title="Preguntar al asistente">
-        <StatusPill tone={provider === "anthropic" ? "success" : "neutral"}>{provider === "anthropic" ? "Claude" : "Modo simulado"}</StatusPill>
+        {d.connected && <StatusPill tone="success">Claude</StatusPill>}
       </PageHeader>
-      <AssistantChat key={d.active ?? "new"} conversations={d.conversations} activeId={d.active} initial={d.messages} firstName={d.name} />
+      <AssistantChat key={d.active ?? "new"} conversations={d.conversations} activeId={d.active} initial={d.messages} firstName={d.name} setup={d.connected ? null : { canConfigure: d.canConfigure }} />
     </>
   );
 }

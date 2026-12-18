@@ -16,6 +16,8 @@ import { installExampleCatalogue } from "../settings/catalog-template";
 import type { PlanId } from "../billing/plans";
 import { seatsError } from "../billing/access";
 import { assertApiIncluded, seatsInUse } from "../billing/tenant-access";
+import { deleteSecret, writeSecret } from "../secrets";
+import { checkApiKey } from "@/lib/adapters/ai";
 
 const companyInput = z.object({
   name: z.string().trim().min(2).max(80),
@@ -118,6 +120,29 @@ export const saveCashAccounting = tenantAction(z.object({ on: z.boolean() }), "c
   await tx.update(tenantSettings).set({ cashAccounting: on });
   await audit(tx, ctx, "tenant", ctx.tenantId, "editar", { criterioDeCaja: on });
   revalidatePath("/app/configuracion/impuestos");
+  return { ok: true };
+});
+
+// ── AI key of the company (invoice reader and assistant)
+export const saveAiKey = tenantAction(z.object({ key: z.string().trim().min(20).max(300) }), "configuracion", async ({ key }, tx, ctx) => {
+  const k = key.replace(/\s+/g, "");
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) throw new UserError("No parece una clave de Anthropic: empieza por «sk-ant-». Cópiala entera desde console.anthropic.com › API keys.");
+  const check = await checkApiKey(k);
+  if (check === "invalid") throw new UserError("Anthropic no reconoce esta clave. Comprueba que la has copiado entera y que no está desactivada.");
+  if (check === "forbidden") throw new UserError("La clave es correcta pero no tiene permiso para usar la API. Revísala en console.anthropic.com.");
+  if (check === "unreachable") throw new UserError("No se ha podido comprobar la clave con Anthropic. Inténtalo de nuevo en un momento.");
+  await writeSecret(tx, ctx.tenantId, "anthropic_api_key", k, ctx.user.name);
+  await audit(tx, ctx, "tenant", ctx.tenantId, "editar", { claveIA: "conectada" });
+  revalidatePath("/app/configuracion/ia");
+  revalidatePath("/app/compras");
+  return { ok: true };
+});
+
+export const removeAiKey = tenantAction(z.object({}), "configuracion", async (_i, tx, ctx) => {
+  await deleteSecret(tx, "anthropic_api_key");
+  await audit(tx, ctx, "tenant", ctx.tenantId, "editar", { claveIA: "desconectada" });
+  revalidatePath("/app/configuracion/ia");
+  revalidatePath("/app/compras");
   return { ok: true };
 });
 

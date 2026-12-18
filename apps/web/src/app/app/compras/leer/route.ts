@@ -4,6 +4,7 @@ import { putObject } from "@/lib/adapters/storage";
 import { can } from "@/lib/permissions";
 import { getAppContext } from "@/server/context";
 import { audit } from "@/server/audit";
+import { aiKeyFor } from "@/server/secrets";
 import { todayMadrid } from "@/server/finance/calc";
 import { analyzeInvoice, matchSupplier, nameTwin } from "@/server/finance/purchase-ocr";
 import { InvoiceReadError, READABLE_TYPES, readSupplierInvoice, sniffType } from "@/server/ai/invoice-reader";
@@ -38,14 +39,16 @@ export async function POST(req: Request) {
   const type = sniffType(data);
   if (!type) return fail("Formato no admitido: sube un PDF o una foto (JPG, PNG o WEBP).", 415);
 
-  const { settings, suppliers } = await withTenant(ctx.tenantId, async (tx) => ({
+  const { settings, suppliers, ai } = await withTenant(ctx.tenantId, async (tx) => ({
     settings: (await tx.select({ legalName: tenantSettings.legalName, taxId: tenantSettings.taxId }).from(tenantSettings))[0],
     suppliers: await tx.select({ id: contacts.id, name: contacts.name, legalName: contacts.legalName, taxId: contacts.taxId }).from(contacts).where(eq(contacts.kind, "proveedor")),
+    ai: await aiKeyFor(tx, ctx.tenantId),
   }));
+  if (!ai) return fail("El lector de facturas necesita una clave de IA. Conéctala en Configuración › Inteligencia artificial.", 409);
 
   let read;
   try {
-    read = await readSupplierInvoice({ data, type, company: { name: settings?.legalName || ctx.tenantName, taxId: settings?.taxId || null } });
+    read = await readSupplierInvoice({ apiKey: ai.key, keySource: ai.source, data, type, company: { name: settings?.legalName || ctx.tenantName, taxId: settings?.taxId || null } });
   } catch (e) {
     if (e instanceof InvoiceReadError) return fail(e.message, 422);
     console.error("compras/leer", e);

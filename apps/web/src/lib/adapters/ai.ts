@@ -1,14 +1,11 @@
 import "server-only";
-import { addDays, dayKey } from "@rentevent/core";
+import { dayKey } from "@rentevent/core";
 import { env } from "../env";
 import type { AppContext } from "@/server/context";
-import { detectIntent, type DateRange } from "@/server/ai/intent";
-import { runTool, toolDefinitionsFor, type ToolResult } from "@/server/ai/tools";
+import { runTool, toolDefinitionsFor } from "@/server/ai/tools";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type AssistantReply = { text: string; links: { label: string; href: string }[]; toolCalls: { name: string; input: unknown; error?: string }[]; provider: "anthropic" | "simulado" };
-
-export const aiProvider = (): "anthropic" | "simulado" => (env.anthropicKey ? "anthropic" : "simulado");
 
 const API_URL = `${env.anthropicBaseUrl}/v1/messages`;
 const API_VERSION = "2026-10-21";
@@ -42,14 +39,14 @@ export class ClaudeApiError extends Error {
   }
 }
 
-async function callApi(body: Record<string, unknown>, fallback: boolean, timeoutMs = 120_000): Promise<ApiResponse> {
+async function callApi(apiKey: string, body: Record<string, unknown>, fallback: boolean, timeoutMs = 120_000): Promise<ApiResponse> {
   let res: Response;
   try {
     res = await fetch(API_URL, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-api-key": env.anthropicKey!,
+      "x-api-key": apiKey,
       "anthropic-version": API_VERSION,
       ...(fallback ? { "anthropic-beta": "server-side-fallback-2026-07-01" } : {}),
     },
@@ -72,13 +69,12 @@ async function callApi(body: Record<string, unknown>, fallback: boolean, timeout
  * fallback where the model supports it and retries on rate limits, overload, server
  * errors and network failures (not on 4xx request errors, which would fail again).
  */
-export async function claudeRequest(body: Record<string, unknown> & { model: string }, opts: { timeoutMs?: number; retries?: number } = {}): Promise<ApiResponse> {
-  if (!env.anthropicKey) throw new ClaudeApiError("Falta ANTHROPIC_API_KEY", 401);
+export async function claudeRequest(apiKey: string, body: Record<string, unknown> & { model: string }, opts: { timeoutMs?: number; retries?: number } = {}): Promise<ApiResponse> {
   const fallback = FALLBACK_MODELS.has(body.model);
   const retries = opts.retries ?? 2;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await callApi({ ...body, ...(fallback ? { fallbacks: "default" } : {}) }, fallback, opts.timeoutMs);
+      return await callApi(apiKey, { ...body, ...(fallback ? { fallbacks: "default" } : {}) }, fallback, opts.timeoutMs);
     } catch (e) {
       const retryable = e instanceof ClaudeApiError && (e.status === 0 || e.status === 408 || e.status === 409 || e.status === 429 || e.status >= 500);
       if (!retryable || attempt >= retries) throw e;
@@ -88,8 +84,24 @@ export async function claudeRequest(body: Record<string, unknown> & { model: str
   }
 }
 
+/**
+ * Checks that an API key is accepted, without spending tokens (lists one model).
+ * "invalid": rejected; "forbidden": valid but without permission; "unreachable": no answer.
+ */
+export async function checkApiKey(apiKey: string): Promise<"ok" | "invalid" | "forbidden" | "unreachable"> {
+  try {
+    const res = await fetch(`${env.anthropicBaseUrl}/v1/models?limit=1`, { headers: { "x-api-key": apiKey, "anthropic-version": API_VERSION }, signal: AbortSignal.timeout(15_000) });
+    if (res.ok) return "ok";
+    if (res.status === 401) return "invalid";
+    if (res.status === 403) return "forbidden";
+    return "unreachable";
+  } catch {
+    return "unreachable";
+  }
+}
+
 /** Manual Messages API tool-use loop with plain fetch. */
-async function runAnthropic(ctx: AppContext, history: ChatTurn[], userText: string): Promise<AssistantReply> {
+async function runAnthropic(apiKey: string, ctx: AppContext, history: ChatTurn[], userText: string): Promise<AssistantReply> {
   const model = env.aiModel;
   const fallback = FALLBACK_MODELS.has(model);
   const messages: { role: "user" | "assistant"; content: unknown }[] = [...history.map((h) => ({ role: h.role, content: h.content })), { role: "user", content: userText }];
@@ -97,6 +109,7 @@ async function runAnthropic(ctx: AppContext, history: ChatTurn[], userText: stri
   const toolCalls: AssistantReply["toolCalls"] = [];
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const response = await callApi(
+      apiKey,
       {
         model,
         max_tokens: 16000,
@@ -150,82 +163,23 @@ async function runAnthropic(ctx: AppContext, history: ChatTurn[], userText: stri
 
 const dedupe = (l: AssistantReply["links"]) => l.filter((x, i) => l.findIndex((y) => y.href === x.href) === i);
 
-const HELP =
-  "Puedo ayudarte con:\n\n- **Qué carpa puedes montar** en unas fechas: «¿Qué carpa puedo montar del 12 al 15 de diciembre?»\n- **Personal libre**: «¿Quién está libre el sábado 12 de diciembre?»\n- **Stock de un artículo**: «¿Cuántas cerchas de 10 m hay libres el 12 de diciembre?»\n- **Pedidos de un periodo**: «Pedidos de esta semana»\n- **Facturación**: «¿Cuánto hemos facturado este mes?»\n- **Crear un borrador**: «Crea un pedido de una carpa 10x20 para el 12 de diciembre para Hotel Playa Mayor»";
-
-/** Deterministic Spanish intent parser that uses the same tools. */
-async function runSimulated(ctx: AppContext, userText: string): Promise<AssistantReply> {
-  const intent = detectIntent(userText);
-  const today = dayKey(Date.now());
-  const r = (range: DateRange | null, days = 0): DateRange => range ?? { from: today, to: addDays(today, days) };
-  let call: { name: string; input: Record<string, unknown> } | null = null;
-  let prefix = "";
-  switch (intent.kind) {
-    case "largo_maximo": {
-      const range = r(intent.range);
-      call = { name: "largo_maximo", input: { desde: range.from, hasta: range.to, fijacion: intent.anchoring } };
-      if (!intent.range) prefix = "No has indicado fechas, así que miro hoy. ";
-      break;
-    }
-    case "personal_libre": {
-      const range = r(intent.range);
-      call = { name: "personal_libre", input: { fecha: range.from } };
-      break;
-    }
-    case "disponibilidad": {
-      const range = r(intent.range);
-      call = { name: "consultar_disponibilidad", input: { item: intent.item, desde: range.from, hasta: range.to } };
-      break;
-    }
-    case "pedidos_periodo": {
-      const range = r(intent.range, 6);
-      call = { name: "pedidos_periodo", input: { desde: range.from, hasta: range.to } };
-      break;
-    }
-    case "resumen_facturacion": {
-      const range = r(intent.range);
-      call = { name: "resumen_facturacion", input: { mes: range.from.slice(0, 7) } };
-      break;
-    }
-    case "crear_borrador": {
-      if (!intent.width || !intent.length) {
-        return { text: "Para crear el borrador necesito la medida de la carpa, por ejemplo «una carpa 10x20», y la fecha del evento.", links: [], toolCalls: [], provider: "simulado" };
-      }
-      const event = intent.range?.from ?? addDays(today, 14);
-      call = {
-        name: "crear_borrador_pedido",
-        input: {
-          titulo: `Carpa ${intent.width}x${intent.length}${intent.client ? ` · ${intent.client.replace(/\b\w/g, (c) => c.toUpperCase())}` : ""}`,
-          cliente: intent.client,
-          familia: `${intent.width} m${intent.height ? ` pata ${intent.height}` : ""}`,
-          largo_m: intent.length,
-          fecha_montaje: addDays(event, -1),
-          fecha_evento: event,
-          fecha_retorno: addDays(intent.range?.to ?? event, 1),
-        },
-      };
-      break;
-    }
-    default:
-      return { text: HELP, links: [], toolCalls: [], provider: "simulado" };
-  }
-  try {
-    const res: ToolResult = await runTool(ctx, call.name, call.input);
-    return { text: prefix + res.text, links: res.links ?? [], toolCalls: [{ name: call.name, input: call.input }], provider: "simulado" };
-  } catch (e) {
-    return { text: `No he podido consultarlo: ${e instanceof Error ? e.message : String(e)}`, links: [], toolCalls: [{ name: call.name, input: call.input, error: String(e) }], provider: "simulado" };
-  }
+/** What the user reads when the request fails: the cause when it is on their side (key, credit), otherwise "try again". */
+function failureText(e: unknown, own: boolean): string {
+  const st = e instanceof ClaudeApiError ? e.status : -1;
+  const where = "[Configuración › Inteligencia artificial](/app/configuracion/ia)";
+  if (own && st === 401) return `No he podido responder: la clave de IA de tu empresa no es válida o se ha revocado. Revísala en ${where}.`;
+  if (own && st === 403) return `No he podido responder: la clave de IA de tu empresa no tiene permiso para usar el modelo. Revísala en tu cuenta de Anthropic.`;
+  if (own && st === 400 && e instanceof Error && /credit|balance|billing/i.test(e.message)) return "No he podido responder: tu cuenta de Anthropic no tiene saldo. Añade crédito en console.anthropic.com (Billing) y vuelve a preguntar.";
+  if (st === 0 || st === 429 || st >= 500) return "El servicio de IA está saturado en este momento. Vuelve a preguntar en un minuto.";
+  return "No he podido responder. Vuelve a intentarlo en un momento.";
 }
 
-export async function runAssistant(ctx: AppContext, history: ChatTurn[], userText: string): Promise<AssistantReply> {
-  if (aiProvider() === "anthropic") {
-    try {
-      return await runAnthropic(ctx, history.slice(-20), userText);
-    } catch (e) {
-      console.error(e);
-      const sim = await runSimulated(ctx, userText);
-      return { ...sim, text: `${sim.text}\n\n_(El proveedor de IA no respondió; contestado en modo simulado.)_` };
-    }
+/** `ai`: the company's own key or the platform's (see aiKeyFor). */
+export async function runAssistant(ctx: AppContext, history: ChatTurn[], userText: string, ai: { key: string; source: "empresa" | "plataforma" }): Promise<AssistantReply> {
+  try {
+    return await runAnthropic(ai.key, ctx, history.slice(-20), userText);
+  } catch (e) {
+    console.error(e);
+    return { text: failureText(e, ai.source === "empresa"), links: [], toolCalls: [], provider: "anthropic" };
   }
-  return runSimulated(ctx, userText);
 }

@@ -422,6 +422,10 @@ export const area: HelpArea = {
       roles: "Administrador",
       intro: "El lector usa inteligencia artificial para leer la factura y la comprueba antes de rellenar el formulario. Nada se guarda sin que lo revises.",
       steps: [
+        {
+          title: "Actívalo una vez",
+          text: "El lector necesita la clave de IA de tu empresa. Si en **Nuevo gasto** ves **Activar**, un administrador debe conectarla en **Configuración** › **Inteligencia artificial** (ver «Conectar la clave de IA de la empresa»).",
+        },
         { title: "Abre el formulario", text: "En **Gastos** pulsa **Nuevo gasto**." },
         {
           title: "Sube la factura",
@@ -445,7 +449,7 @@ export const area: HelpArea = {
       notes: [
         "Comprobaciones que hace: que base + IVA − retención den el total, que cada cuota de IVA corresponda a su base, la letra o el dígito de control del NIF del proveedor, que la factura esté a nombre de tu empresa, fechas futuras o de más de 4 años, y si esa factura del mismo proveedor ya está registrada.",
         "Avisa también si el documento es un albarán, una proforma o un presupuesto (no sirven para justificar el gasto), si es un abono, si lleva retención de IRPF o si los importes no están en euros.",
-        "Si el documento no se puede leer (foto borrosa, PDF con contraseña, servicio saturado), te lo dice y puedes rellenar el gasto a mano.",
+        "Si el documento no se puede leer (foto borrosa, PDF con contraseña, servicio saturado, clave de IA sin saldo), te lo dice y puedes rellenar el gasto a mano.",
         "Cada lectura queda registrada en la auditoría.",
       ],
     },

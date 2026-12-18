@@ -68,14 +68,14 @@ function systemPrompt(company: { name: string; taxId: string | null }) {
  * Reads a supplier invoice (PDF or photo) with Claude and returns its fields, schema-checked.
  * Throws InvoiceReadError with a message for the user when it cannot be read.
  */
-export async function readSupplierInvoice(input: { data: Buffer; type: ReadableType; company: { name: string; taxId: string | null } }): Promise<OcrInvoice> {
-  if (!env.anthropicKey) throw new InvoiceReadError("El lector de facturas no está activado en esta instalación.");
+export async function readSupplierInvoice(input: { apiKey: string; keySource: "empresa" | "plataforma"; data: Buffer; type: ReadableType; company: { name: string; taxId: string | null } }): Promise<OcrInvoice> {
   const b64 = input.data.toString("base64");
   const source = { type: "base64", media_type: input.type, data: b64 };
   const block = input.type === "application/pdf" ? { type: "document", source } : { type: "image", source };
   let res;
   try {
     res = await claudeRequest(
+      input.apiKey,
       {
         model: env.ocrModel,
         max_tokens: 16000,
@@ -87,6 +87,16 @@ export async function readSupplierInvoice(input: { data: Buffer; type: ReadableT
     );
   } catch (e) {
     console.error("invoice-reader", e);
+    const own = input.keySource === "empresa";
+    if (e instanceof ClaudeApiError && e.status === 401) {
+      throw new InvoiceReadError(own ? "La clave de IA de tu empresa no es válida o se ha revocado. Revísala en Configuración › Inteligencia artificial." : "El lector de facturas no está disponible en este momento. Rellena los datos a mano.");
+    }
+    if (e instanceof ClaudeApiError && e.status === 403) {
+      throw new InvoiceReadError(own ? "La clave de IA de tu empresa no tiene permiso para usar este modelo. Revísala en tu cuenta de Anthropic." : "El lector de facturas no está disponible en este momento. Rellena los datos a mano.");
+    }
+    if (e instanceof ClaudeApiError && e.status === 400 && /credit|balance|billing/i.test(e.message)) {
+      throw new InvoiceReadError(own ? "Tu cuenta de Anthropic no tiene saldo. Añade crédito en console.anthropic.com (Billing) y vuelve a intentarlo." : "El lector de facturas no está disponible en este momento. Rellena los datos a mano.");
+    }
     if (e instanceof ClaudeApiError && e.status === 400 && /pdf|document|password|encrypt/i.test(e.message)) {
       throw new InvoiceReadError("No se ha podido abrir el PDF (¿está protegido con contraseña o dañado?). Prueba con una foto o con otro PDF.");
     }

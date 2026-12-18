@@ -100,6 +100,26 @@ export const counters = pgTable(
   (t) => [primaryKey({ columns: [t.tenantId, t.key] })],
 );
 
+/**
+ * Credentials a company connects itself (e.g. its own AI provider key). `value` is encrypted
+ * by the app (AES-256-GCM, bound to tenant and name); `hint` is the masked key shown in settings.
+ */
+export const tenantSecrets = pgTable(
+  "tenant_secrets",
+  {
+    tenantId: text("tenant_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" })
+      .default(sql`current_setting('app.tenant_id', true)`),
+    name: text("name").notNull(),
+    value: text("value").notNull(),
+    hint: text("hint").notNull().default(""),
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.name] })],
+);
+
 export const auditLog = pgTable(
   "audit_log",
   {
