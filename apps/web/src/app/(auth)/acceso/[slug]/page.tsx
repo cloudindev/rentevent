@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { eq, organization, systemDb, tenantSettings } from "@rentevent/db";
-import { env } from "@/lib/env";
 import { initials } from "@/lib/utils";
 import { brandAccent } from "@/lib/brand-color";
 import { AuthSplit } from "@/components/auth-split";
@@ -56,7 +55,6 @@ export default async function CompanyLogin({ params }: { params: Promise<{ slug:
             {accent && <span aria-hidden className="mb-6 block h-1 w-12 rounded-full" style={{ backgroundColor: accent.bg }} />}
             <p className="text-sm uppercase tracking-wider text-white/50">Espacio de trabajo</p>
             <p className="mt-2 text-4xl font-semibold">{c.name}</p>
-            <p className="mt-3 text-white/60">{slug}.{env.rootDomain.split(":")[0]}</p>
           </div>
           <p className="text-sm text-white/50">Gestionado con Rentevent</p>
         </div>

@@ -20,7 +20,9 @@ export function Logo({ className, href = "/", height = 24 }: { className?: strin
 }
 
 export function LogoWhite({ height = 24 }: { height?: number }) {
-  return <img src="/brand/rentevent-logo-white.png" alt="Rentevent" height={height} style={{ height, width: "auto" }} />;
+  const width = Math.round(height * (1581 / 281));
+  // alignSelf: as a flex item it would otherwise be stretched to the container's width
+  return <img src="/brand/rentevent-logo-white.png" alt="Rentevent" width={width} height={height} style={{ height, width: "auto", alignSelf: "flex-start", flex: "none" }} />;
 }
 
 export function Mark({ size = 24, className }: { size?: number; className?: string }) {
