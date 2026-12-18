@@ -71,6 +71,8 @@ export const tenantSettings = pgTable("tenant_settings", {
   quoteShowComponents: boolean("quote_show_components").notNull().default(false),
   /** Régimen especial del criterio de caja: the mandatory mention is printed on invoices */
   cashAccounting: boolean("cash_accounting").notNull().default(false),
+  /** main menu entries the company has switched off (their hrefs); Emails is off until turned on */
+  navHidden: text("nav_hidden").array().notNull().default(sql`'{/app/emails}'::text[]`),
   capacity: jsonb("capacity").notNull().default({ coctelM2: 0.8, banqueteM2: 1.4, teatroM2: 0.9 }),
   fieldPermissions: jsonb("field_permissions").notNull().default({}),
   plan: text("plan").notNull().default("trial"),

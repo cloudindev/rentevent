@@ -1,0 +1,1 @@
+ALTER TABLE "tenant_settings" ADD COLUMN "nav_hidden" text[] DEFAULT '{/app/emails}'::text[] NOT NULL;

@@ -13,12 +13,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (ctx.role === "montador") redirect("/m");
   const tenant = { tenantId: ctx.tenantId, slug: ctx.slug, name: ctx.tenantName, logo: ctx.tenantLogo, role: ctx.role };
   return (
-    <CommandPaletteProvider role={ctx.role}>
+    <CommandPaletteProvider role={ctx.role} navHidden={ctx.navHidden}>
       <div className="min-h-dvh bg-canvas md:p-2">
         <div className="flex h-dvh overflow-hidden bg-background md:h-[calc(100dvh-16px)] md:rounded-2xl md:border">
-          <Sidebar user={ctx.user} tenant={tenant} memberships={ctx.memberships} />
+          <Sidebar user={ctx.user} tenant={tenant} memberships={ctx.memberships} navHidden={ctx.navHidden} />
           <div className="flex min-w-0 flex-1 flex-col">
-            <MobileNav role={ctx.role} tenantName={ctx.tenantName} />
+            <MobileNav role={ctx.role} tenantName={ctx.tenantName} navHidden={ctx.navHidden} />
             <TrialBanner status={ctx.subscriptionStatus} trialEndsAt={ctx.trialEndsAt?.toISOString() ?? null} />
             <main id="contenido" className="relative flex-1 overflow-y-auto">
               {children}

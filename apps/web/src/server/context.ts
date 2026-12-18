@@ -45,6 +45,8 @@ export type AppContext = {
   role: string;
   memberships: Membership[];
   fieldPermissions: Record<string, Record<string, boolean>>;
+  /** main menu entries switched off in Configuración › Menú */
+  navHidden: string[];
   onboardingDone: boolean;
   subscriptionStatus: string;
   trialEndsAt: Date | null;
@@ -71,6 +73,7 @@ export const getAppContext = cache(async (): Promise<AppContext | null> => {
     role: m.role,
     memberships,
     fieldPermissions: (settings?.fieldPermissions as Record<string, Record<string, boolean>>) ?? {},
+    navHidden: settings?.navHidden ?? ["/app/emails"],
     onboardingDone: settings?.onboardingDone ?? true,
     subscriptionStatus: settings?.subscriptionStatus ?? "trialing",
     trialEndsAt: settings?.trialEndsAt ?? null,

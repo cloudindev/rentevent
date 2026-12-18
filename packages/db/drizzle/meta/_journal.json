@@ -50,6 +50,13 @@
       "when": 1797597935898,
       "tag": "0006_tenant_secrets",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797598670152,
+      "tag": "0007_nav_hidden",
+      "breakpoints": true
     }
   ]
 }

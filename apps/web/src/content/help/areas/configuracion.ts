@@ -306,6 +306,23 @@ export const area: HelpArea = {
       ],
     },
     {
+      slug: "menu-principal",
+      title: "Elegir qué secciones aparecen en el menú",
+      summary: "Oculta del menú de la izquierda las secciones que tu empresa no usa.",
+      path: "/app/configuracion/menu",
+      roles: "Administrador",
+      steps: [
+        { title: "Abre la pestaña", text: "En **Configuración** pulsa **Menú**." },
+        { title: "Activa o desactiva", text: "Cada sección tiene su interruptor. El cambio se guarda al momento y se aplica a todos los usuarios de la empresa." },
+      ],
+      notes: [
+        "Por defecto están todas activas menos **Emails**.",
+        "**Inicio** y **Configuración** están siempre en el menú.",
+        "Ocultar una sección no borra nada: sus datos se conservan y vuelve a aparecer al activarla.",
+        "Los permisos de cada rol se siguen aplicando: un usuario solo ve las secciones a las que tiene acceso.",
+      ],
+    },
+    {
       slug: "importar-datos",
       title: "Importar datos desde CSV o Excel",
       summary: "Carga tu inventario, tus contactos o tus proyectos desde otra herramienta o una hoja de cálculo.",

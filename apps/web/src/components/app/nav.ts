@@ -57,4 +57,12 @@ export const NAV: NavGroup[] = [
   },
 ];
 
+/** Entries that can't be switched off in Configuración › Menú. */
+export const ALWAYS_VISIBLE = new Set(["/app/inicio"]);
+
+/** Hrefs that can be switched off (every entry of NAV except the always-visible ones). */
+export const CONFIGURABLE_HREFS = NAV.flatMap((g) => g.items.map((i) => i.href)).filter((h) => !ALWAYS_VISIBLE.has(h));
+
+export const isNavShown = (href: string, hidden: readonly string[]) => ALWAYS_VISIBLE.has(href) || !hidden.includes(href);
+
 export const SETTINGS_ITEM: NavItem = { label: "Configuración", href: "/app/configuracion", icon: Settings, permission: "ver" };

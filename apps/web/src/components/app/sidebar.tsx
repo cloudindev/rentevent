@@ -9,7 +9,7 @@ import { can } from "@/lib/permissions";
 import { cn, initials } from "@/lib/utils";
 import { Kbd } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Tooltip } from "@/components/ui/menu";
-import { NAV, SETTINGS_ITEM } from "./nav";
+import { isNavShown, NAV, SETTINGS_ITEM } from "./nav";
 import { switchWorkspace } from "@/server/actions/workspace";
 import { useCommandPalette } from "./command-palette";
 
@@ -25,7 +25,7 @@ function TenantLogo({ name, logo, size = 26 }: { name: string; logo: string | nu
   );
 }
 
-export function Sidebar({ user, tenant, memberships }: { user: ShellUser; tenant: ShellTenant; memberships: ShellTenant[] }) {
+export function Sidebar({ user, tenant, memberships, navHidden }: { user: ShellUser; tenant: ShellTenant; memberships: ShellTenant[]; navHidden: string[] }) {
   const pathname = usePathname();
   const router = useRouter();
   const { setTheme, theme } = useTheme();
@@ -141,7 +141,7 @@ export function Sidebar({ user, tenant, memberships }: { user: ShellUser; tenant
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3">
         {NAV.map((group, gi) => {
-          const items = group.items.filter((i) => can(tenant.role, i.permission));
+          const items = group.items.filter((i) => can(tenant.role, i.permission) && isNavShown(i.href, navHidden));
           if (items.length === 0) return null;
           return (
             <div key={gi} className={cn("py-1.5", gi > 0 && "border-t")}>

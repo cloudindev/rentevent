@@ -17,6 +17,7 @@ import type { PlanId } from "../billing/plans";
 import { seatsError } from "../billing/access";
 import { assertApiIncluded, seatsInUse } from "../billing/tenant-access";
 import { deleteSecret, writeSecret } from "../secrets";
+import { CONFIGURABLE_HREFS } from "@/components/app/nav";
 import { checkApiKey } from "@/lib/adapters/ai";
 
 const companyInput = z.object({
@@ -120,6 +121,15 @@ export const saveCashAccounting = tenantAction(z.object({ on: z.boolean() }), "c
   await tx.update(tenantSettings).set({ cashAccounting: on });
   await audit(tx, ctx, "tenant", ctx.tenantId, "editar", { criterioDeCaja: on });
   revalidatePath("/app/configuracion/impuestos");
+  return { ok: true };
+});
+
+// ── Main menu
+export const saveNavHidden = tenantAction(z.object({ hidden: z.array(z.string()).max(50) }), "configuracion", async ({ hidden }, tx, ctx) => {
+  const clean = [...new Set(hidden.filter((h) => CONFIGURABLE_HREFS.includes(h)))];
+  await tx.update(tenantSettings).set({ navHidden: clean });
+  await audit(tx, ctx, "tenant", ctx.tenantId, "editar", { menuOculto: clean });
+  revalidatePath("/app", "layout");
   return { ok: true };
 });
 

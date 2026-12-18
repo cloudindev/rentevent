@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import { Boxes, Briefcase, FilePlus2, ListChecks, Search, Tent, UserPlus, Users, CalendarPlus, PackagePlus } from "lucide-react";
 import { can } from "@/lib/permissions";
-import { NAV, SETTINGS_ITEM } from "./nav";
+import { isNavShown, NAV, SETTINGS_ITEM } from "./nav";
 import { globalSearch, type SearchHit } from "@/server/actions/search";
 
 const Ctx = createContext<{ open: boolean; setOpen: (o: boolean) => void }>({ open: false, setOpen: () => {} });
@@ -21,7 +21,7 @@ const CREATE = [
 
 const HIT_ICON = { pedido: ListChecks, proyecto: Briefcase, contacto: Users, articulo: Boxes } as const;
 
-export function CommandPaletteProvider({ role, children }: { role: string; children: React.ReactNode }) {
+export function CommandPaletteProvider({ role, navHidden, children }: { role: string; navHidden: string[]; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -50,7 +50,7 @@ export function CommandPaletteProvider({ role, children }: { role: string; child
     setQ("");
     router.push(href);
   };
-  const nav = useMemo(() => [...NAV.flatMap((g) => g.items), SETTINGS_ITEM].filter((i) => can(role, i.permission)), [role]);
+  const nav = useMemo(() => [...NAV.flatMap((g) => g.items), SETTINGS_ITEM].filter((i) => can(role, i.permission) && isNavShown(i.href, navHidden)), [role, navHidden]);
 
   return (
     <Ctx.Provider value={{ open, setOpen }}>
