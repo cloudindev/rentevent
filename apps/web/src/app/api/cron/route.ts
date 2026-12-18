@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Vercel Cron (daily on Hobby, see vercel.json; any external scheduler can call it more often): drains the Postgres job queue
+ * Called every 2 minutes by pg_cron in Supabase (job «rentevent-cron», secret in Vault) and daily by Vercel Cron
+ * as a fallback (vercel.json): drains the Postgres job queue
  * and runs due scheduled workflows for every tenant.
  * Auth: `Authorization: Bearer ${CRON_SECRET}`.
  */

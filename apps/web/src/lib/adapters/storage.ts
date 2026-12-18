@@ -3,8 +3,9 @@ import { blobs, eq, systemDb } from "@rentevent/db";
 import { env } from "../env";
 
 /**
- * Object storage. S3-compatible (EU region) when S3_BUCKET is set; otherwise
- * blobs are stored in PostgreSQL so the app works anywhere without keys.
+ * Object storage. S3-compatible (Supabase Storage, EU) when S3_BUCKET is set; otherwise
+ * blobs are stored in PostgreSQL so the app works anywhere without keys. With a bucket,
+ * reads fall back to PostgreSQL for files stored before it was configured.
  * Keys are always prefixed with the tenant id: `${tenantId}/...`.
  */
 async function s3() {
@@ -38,8 +39,10 @@ export async function getObject(key: string): Promise<{ body: Buffer; contentTyp
       const out = await (await s3()).send(new GetObjectCommand({ Bucket: env.s3.bucket, Key: key }));
       const bytes = await out.Body!.transformToByteArray();
       return { body: Buffer.from(bytes), contentType: out.ContentType ?? "application/octet-stream" };
-    } catch {
-      return null;
+    } catch (e) {
+      // not in the bucket: it may still be in PostgreSQL (stored before the bucket was configured)
+      const name = (e as { name?: string }).name;
+      if (name !== "NoSuchKey" && name !== "NotFound") console.error("storage get", key, e);
     }
   }
   const [row] = await systemDb().select().from(blobs).where(eq(blobs.key, key));
@@ -50,7 +53,6 @@ export async function deleteObject(key: string) {
   if (env.s3) {
     const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
     await (await s3()).send(new DeleteObjectCommand({ Bucket: env.s3.bucket, Key: key }));
-    return;
   }
   await systemDb().delete(blobs).where(eq(blobs.key, key));
 }
