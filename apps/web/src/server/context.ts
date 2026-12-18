@@ -31,8 +31,9 @@ const getMembershipRows = cache(async (userId: string): Promise<MembershipRow[]>
 });
 
 export const getMemberships = cache(async (userId: string): Promise<Membership[]> =>
-  // the logo uploaded in Configuración lives in tenant settings; organization.logo is the fallback
-  (await getMembershipRows(userId)).map(({ settings, ...m }) => ({ ...m, logo: settings?.logoUrl ?? m.logo })),
+  // the sidebar needs a square mark: organization.logo holds the company's icon when it has one,
+  // otherwise the logo uploaded in Configuración (tenant settings) is used
+  (await getMembershipRows(userId)).map(({ settings, ...m }) => ({ ...m, logo: m.logo ?? settings?.logoUrl ?? null })),
 );
 
 export type AppContext = {
@@ -69,7 +70,7 @@ export const getAppContext = cache(async (): Promise<AppContext | null> => {
     tenantId: m.tenantId,
     slug: m.slug,
     tenantName: m.name,
-    tenantLogo: settings?.logoUrl ?? m.logo,
+    tenantLogo: m.logo ?? settings?.logoUrl ?? null,
     role: m.role,
     memberships,
     fieldPermissions: (settings?.fieldPermissions as Record<string, Record<string, boolean>>) ?? {},

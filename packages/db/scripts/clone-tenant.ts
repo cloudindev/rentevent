@@ -7,7 +7,7 @@
  * Every row gets a new id and every reference to a copied id is rewritten
  * (columns, arrays and JSON alike). Files stored in Postgres are copied under
  * the new tenant prefix. Not copied: API keys, webhooks, push subscriptions,
- * queued jobs/emails and other users' memberships. Public share tokens are
+ * queued jobs/emails, connected credentials and other users' memberships. Public share tokens are
  * regenerated. Without --apply it runs inside a transaction and rolls back.
  */
 import "./env";
@@ -22,10 +22,12 @@ if (!fromTenant || !fromEmail || !newEmail || !newSlug) {
   process.exit(1);
 }
 
-const SKIP = new Set(["jobs", "outbox_emails", "api_keys", "webhooks", "webhook_deliveries", "push_subscriptions", "notifications"]);
+// tenant_secrets: encrypted for the original company only (and its credentials are not to be shared)
+const SKIP = new Set(["jobs", "outbox_emails", "api_keys", "webhooks", "webhook_deliveries", "push_subscriptions", "notifications", "tenant_secrets"]);
 /** globally unique values that must not be shared with the original */
 const REGENERATE: Record<string, Record<string, () => string>> = {
   quotes: { public_token: () => randomBytes(24).toString("base64url") },
+  invoices: { public_token: () => randomBytes(24).toString("base64url") },
   tent_configurations: { share_token: () => randomBytes(24).toString("base64url") },
   job_reports: { client_ref: () => randomUUID() },
 };
